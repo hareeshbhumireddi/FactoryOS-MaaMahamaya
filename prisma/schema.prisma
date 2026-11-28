@@ -1,0 +1,1221 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Company {
+  id            String    @id @default(uuid())
+  name          String
+  code          String    @unique @default("MMA-IND")
+  email         String?
+  phone         String?
+  address       String?
+  gstNumber     String?
+  panNumber     String?
+  cinNumber     String?
+  website       String?
+  logoUrl       String?
+  industryType  String?   @default("Manufacturing & Engineering")
+  plantLocation String?   @default("Industrial Area, Sector 5")
+  config        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  users                 User[]
+  departments           Department[]
+  designations          Designation[]
+  shifts                Shift[]
+  employees             Employee[]
+  categories            Category[]
+  products              Product[]
+  rawMaterials          RawMaterial[]
+  warehouses            Warehouse[]
+  inventoryItems        InventoryItem[]
+  stockMovements        StockMovement[]
+  productionOrders      ProductionOrder[]
+  boms                  BillOfMaterials[]
+  machines              Machine[]
+  maintenanceLogs       MaintenanceLog[]
+  customers             Customer[]
+  suppliers             Supplier[]
+  purchaseRequests      PurchaseRequest[]
+  purchaseOrders        PurchaseOrder[]
+  salesOrders           SalesOrder[]
+  invoices              Invoice[]
+  payments              Payment[]
+  expenses              Expense[]
+  auditLogs             AuditLog[]
+  aiConversations       AIConversation[]
+  notifications         Notification[]
+  settings              Settings[]
+  purchaseInvoices      PurchaseInvoice[]
+  goodsReceipts         GoodsReceipt[]
+  invoiceAIAliases      InvoiceAIAlias[]
+  jobOpenings           JobOpening[]
+  candidates            Candidate[]
+  candidateDocuments    CandidateDocument[]
+  interviews            Interview[]
+  leaveTypes            LeaveType[]
+  leaveBalances         LeaveBalance[]
+  leaveRequests         LeaveRequest[]
+  attendanceCorrections AttendanceCorrection[]
+  payrollPeriods        PayrollPeriod[]
+  payslips              Payslip[]
+  tasks                 Task[]
+  approvals             ApprovalRequest[]
+  safetyIncidents       SafetyIncident[]
+  invitations           Invitation[]
+  announcements         Announcement[]
+  passwordResetTokens   PasswordResetToken[]
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  companyId           String
+  employeeId          String?   @unique
+  email               String    @unique
+  passwordHash        String?
+  googleId            String?   @unique
+  name                String
+  role                String    @default("Employee")
+  isActive            String    @default("true")
+  twoFactorSecret     String?
+  isTwoFactorEnabled  Boolean   @default(false)
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  accountStatus       String    @default("Active")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  // Relations
+  company             Company              @relation(fields: [companyId], references: [id])
+  employee            Employee?            @relation(fields: [employeeId], references: [id])
+  auditLogs           AuditLog[]
+  conversations       AIConversation[]
+  createdTasks        Task[]               @relation("TaskCreator")
+  assignedTasks       Task[]               @relation("TaskAssignee")
+  approvedApprovals   ApprovalRequest[]    @relation("Approver")
+  requestedApprovals  ApprovalRequest[]    @relation("Requester")
+  notifications       Notification[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model Department {
+  id          String    @id @default(uuid())
+  companyId   String
+  name        String
+  code        String
+  description String?
+  managerId   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company          Company           @relation(fields: [companyId], references: [id])
+  manager          Employee?         @relation("DepartmentManager", fields: [managerId], references: [id])
+  employees        Employee[]        @relation("DepartmentEmployees")
+  designations     Designation[]
+  tasks            Task[]
+  jobOpenings      JobOpening[]
+  purchaseRequests PurchaseRequest[]
+
+  @@unique([companyId, code])
+}
+
+model Designation {
+  id           String    @id @default(uuid())
+  companyId    String
+  departmentId String?
+  title        String
+  code         String
+  level        Int       @default(1)
+  description  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // Relations
+  company    Company     @relation(fields: [companyId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+  employees  Employee[]
+
+  @@unique([companyId, code])
+}
+
+model Shift {
+  id           String    @id @default(uuid())
+  companyId    String
+  name         String
+  code         String
+  startTime    String
+  endTime      String
+  breakMinutes Int       @default(45)
+  isOvernight  Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // Relations
+  company     Company      @relation(fields: [companyId], references: [id])
+  employees   Employee[]
+  attendances Attendance[]
+
+  @@unique([companyId, code])
+}
+
+model Employee {
+  id                       String    @id @default(uuid())
+  companyId                String
+  employeeCode             String    @unique
+  firstName                String
+  lastName                 String
+  fullName                 String
+  workEmail                String?
+  personalEmail            String?
+  phone                    String?
+  dateOfBirth              DateTime?
+  gender                   String?
+  bloodGroup               String?
+  address                  String?
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  emergencyContactRelation String?
+  departmentId             String?
+  designationId            String?
+  reportingManagerId       String?
+  shiftId                  String?
+  employmentType           String    @default("FullTime")
+  joiningDate              DateTime  @default(now())
+  confirmationDate         DateTime?
+  exitDate                 DateTime?
+  status                   String    @default("Active")
+  basicSalary              Float     @default(0.0)
+  hra                      Float     @default(0.0)
+  conveyanceAllowance      Float     @default(0.0)
+  medicalAllowance         Float     @default(0.0)
+  specialAllowance         Float     @default(0.0)
+  grossSalary              Float     @default(0.0)
+  pfApplicable             Boolean   @default(true)
+  pfNumber                 String?
+  esiApplicable            Boolean   @default(true)
+  esiNumber                String?
+  panNumber                String?
+  bankAccountNumber        String?
+  bankIfsc                 String?
+  bankName                 String?
+  department               String?
+  role                     String?
+  salary                   Float     @default(0.0)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  deletedAt                DateTime?
+
+  // Relations
+  company                 Company                @relation(fields: [companyId], references: [id])
+  user                    User?
+  dept                    Department?            @relation("DepartmentEmployees", fields: [departmentId], references: [id])
+  managedDepartments      Department[]           @relation("DepartmentManager")
+  designation             Designation?           @relation(fields: [designationId], references: [id])
+  reportingManager        Employee?              @relation("ManagerSubordinates", fields: [reportingManagerId], references: [id])
+  subordinates            Employee[]             @relation("ManagerSubordinates")
+  shift                   Shift?                 @relation(fields: [shiftId], references: [id])
+  attendance              Attendance[]
+  leaveRequests           LeaveRequest[]
+  leaveBalances           LeaveBalance[]
+  attendanceCorrections   AttendanceCorrection[]
+  payslips                Payslip[]
+  invitations             Invitation[]
+  assignedMaintenance     MaintenanceLog[]       @relation("TechnicianMaintenance")
+  reportedMaintenance     MaintenanceLog[]       @relation("ReportedMaintenance")
+  supervisedOrders        ProductionOrder[]
+  reportedSafetyIncidents SafetyIncident[]
+  interviews              Interview[]
+}
+
+model Attendance {
+  id                    String    @id @default(uuid())
+  employeeId            String
+  shiftId               String?
+  date                  DateTime
+  status                String    @default("Present")
+  clockIn               DateTime?
+  clockOut              DateTime?
+  workingHours          Float     @default(0.0)
+  overtimeHours         Float     @default(0.0)
+  lateMinutes           Int       @default(0)
+  earlyDepartureMinutes Int       @default(0)
+  notes                 String?
+  verifiedBy            String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
+
+  // Relations
+  employee Employee @relation(fields: [employeeId], references: [id])
+  shift    Shift?   @relation(fields: [shiftId], references: [id])
+}
+
+model AttendanceCorrection {
+  id                String    @id @default(uuid())
+  companyId         String
+  employeeId        String
+  attendanceDate    DateTime
+  requestedClockIn  DateTime?
+  requestedClockOut DateTime?
+  reason            String
+  status            String    @default("Pending")
+  reviewedById      String?
+  reviewedAt        DateTime?
+  reviewNotes       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  company  Company  @relation(fields: [companyId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id])
+}
+
+model LeaveType {
+  id             String   @id @default(uuid())
+  companyId      String
+  name           String
+  code           String
+  annualQuota    Float    @default(12.0)
+  isCarryForward Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  company       Company        @relation(fields: [companyId], references: [id])
+  leaveBalances LeaveBalance[]
+  leaveRequests LeaveRequest[]
+
+  @@unique([companyId, code])
+}
+
+model LeaveBalance {
+  id             String   @id @default(uuid())
+  companyId      String
+  employeeId     String
+  leaveTypeId    String
+  year           Int
+  totalAllocated Float
+  used           Float    @default(0.0)
+  pending        Float    @default(0.0)
+  remaining      Float
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  company   Company   @relation(fields: [companyId], references: [id])
+  employee  Employee  @relation(fields: [employeeId], references: [id])
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+
+  @@unique([employeeId, leaveTypeId, year])
+}
+
+model LeaveRequest {
+  id            String    @id @default(uuid())
+  companyId     String
+  employeeId    String
+  leaveTypeId   String
+  startDate     DateTime
+  endDate       DateTime
+  totalDays     Float
+  reason        String
+  status        String    @default("Pending")
+  reviewedById  String?
+  reviewedAt    DateTime?
+  reviewRemarks String?
+  documentUrl   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  company   Company   @relation(fields: [companyId], references: [id])
+  employee  Employee  @relation(fields: [employeeId], references: [id])
+  leaveType LeaveType @relation(fields: [leaveTypeId], references: [id])
+}
+
+model PayrollPeriod {
+  id              String    @id @default(uuid())
+  companyId       String
+  month           Int
+  year            Int
+  startDate       DateTime
+  endDate         DateTime
+  status          String    @default("Draft")
+  totalGross      Float     @default(0.0)
+  totalDeductions Float     @default(0.0)
+  totalNet        Float     @default(0.0)
+  processedById   String?
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  company  Company   @relation(fields: [companyId], references: [id])
+  payslips Payslip[]
+
+  @@unique([companyId, month, year])
+}
+
+model Payslip {
+  id                  String    @id @default(uuid())
+  companyId           String
+  employeeId          String
+  payrollPeriodId     String?
+  month               Int
+  year                Int
+  basicSalary         Float
+  hra                 Float
+  conveyanceAllowance Float     @default(0.0)
+  medicalAllowance    Float     @default(0.0)
+  specialAllowance    Float     @default(0.0)
+  overtimePay         Float     @default(0.0)
+  incentives          Float     @default(0.0)
+  bonus               Float     @default(0.0)
+  grossEarnings       Float
+  pfDeduction         Float     @default(0.0)
+  esiDeduction        Float     @default(0.0)
+  professionalTax     Float     @default(0.0)
+  tdsDeduction        Float     @default(0.0)
+  otherDeductions     Float     @default(0.0)
+  totalDeductions     Float
+  netSalary           Float
+  totalPresentDays    Float     @default(30.0)
+  totalWorkingDays    Float     @default(30.0)
+  paidLeaveDays       Float     @default(0.0)
+  lossOfPayDays       Float     @default(0.0)
+  paymentStatus       String    @default("Pending")
+  paymentDate         DateTime?
+  paymentMode         String?
+  paymentReference    String?
+  generatedAt         DateTime  @default(now())
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // Relations
+  company       Company        @relation(fields: [companyId], references: [id])
+  employee      Employee       @relation(fields: [employeeId], references: [id])
+  payrollPeriod PayrollPeriod? @relation(fields: [payrollPeriodId], references: [id])
+
+  @@unique([employeeId, month, year])
+}
+
+model JobOpening {
+  id              String    @id @default(uuid())
+  companyId       String
+  departmentId    String?
+  title           String
+  code            String?
+  description     String
+  requirements    String?
+  vacancies       Int       @default(1)
+  experienceYears Float     @default(0.0)
+  location        String    @default("Main Plant, Maa Mahamaya")
+  status          String    @default("Published")
+  closingDate     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  // Relations
+  company    Company     @relation(fields: [companyId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+  candidates Candidate[]
+  interviews Interview[]
+}
+
+model Candidate {
+  id                 String    @id @default(uuid())
+  companyId          String
+  jobOpeningId       String?
+  fullName           String
+  email              String
+  phone              String
+  currentCompany     String?
+  currentDesignation String?
+  experienceYears    Float     @default(0.0)
+  expectedSalary     Float?
+  resumeUrl          String?
+  resumeFileName     String?
+  status             String    @default("Applied")
+  rating             Float     @default(0.0)
+  notes              String?
+  appliedAt          DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  // Relations
+  company    Company     @relation(fields: [companyId], references: [id])
+  jobOpening JobOpening? @relation(fields: [jobOpeningId], references: [id])
+  interviews Interview[]
+  documents           CandidateDocument[]
+}
+
+model CandidateDocument {
+  id            String   @id @default(uuid())
+  companyId     String
+  candidateId   String
+  uploadedById  String
+  originalName  String
+  storageKey    String   @unique
+  documentType  String
+  mimeType      String   @default("application/pdf")
+  sizeBytes     Int
+  createdAt     DateTime @default(now())
+
+  company   Company   @relation(fields: [companyId], references: [id])
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, candidateId, createdAt])
+}
+
+model Interview {
+  id              String   @id @default(uuid())
+  companyId       String
+  candidateId     String
+  jobOpeningId    String?
+  interviewerId   String?
+  title           String
+  scheduledAt     DateTime
+  durationMinutes Int      @default(45)
+  roundNumber     Int      @default(1)
+  status          String   @default("Scheduled")
+  feedback        String?
+  rating          Float    @default(0.0)
+  recommendation  String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  company     Company     @relation(fields: [companyId], references: [id])
+  candidate   Candidate   @relation(fields: [candidateId], references: [id])
+  jobOpening  JobOpening? @relation(fields: [jobOpeningId], references: [id])
+  interviewer Employee?   @relation(fields: [interviewerId], references: [id])
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  companyId   String
+  name        String
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company      Company       @relation(fields: [companyId], references: [id])
+  products     Product[]
+  rawMaterials RawMaterial[]
+}
+
+model Product {
+  id               String    @id @default(uuid())
+  companyId        String
+  categoryId       String?
+  sku              String
+  name             String
+  description      String?
+  price            Float     @default(0.0)
+  cost             Float     @default(0.0)
+  unit             String    @default("pcs")
+  type             String    @default("Finished")
+  imageUrl         String?
+  specifications   String?
+  materialGrade    String?
+  qualityGrade     String?
+  isPublished      Boolean   @default(true)
+  packagingDetails String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  // Relations
+  company              Company               @relation(fields: [companyId], references: [id])
+  category             Category?             @relation(fields: [categoryId], references: [id])
+  boms                 BillOfMaterials[]
+  productionOrders     ProductionOrder[]
+  inventoryItems       InventoryItem[]
+  salesOrderItems      SalesOrderItem[]
+  purchaseInvoiceItems PurchaseInvoiceItem[]
+  invoiceAIAliases     InvoiceAIAlias[]
+}
+
+model RawMaterial {
+  id           String    @id @default(uuid())
+  companyId    String
+  categoryId   String?
+  sku          String
+  name         String
+  description  String?
+  cost         Float     @default(0.0)
+  unit         String    @default("kg")
+  minStock     Float     @default(0.0)
+  currentStock Float     @default(0.0)
+  hsnCode      String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // Relations
+  company              Company               @relation(fields: [companyId], references: [id])
+  category             Category?             @relation(fields: [categoryId], references: [id])
+  bomItems             BOMItem[]
+  inventoryItems       InventoryItem[]
+  purchaseOrderItems   PurchaseOrderItem[]
+  purchaseInvoiceItems PurchaseInvoiceItem[]
+  invoiceAIAliases     InvoiceAIAlias[]
+  purchaseRequestItems PurchaseRequestItem[]
+}
+
+model Warehouse {
+  id        String    @id @default(uuid())
+  companyId String
+  name      String
+  location  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  // Relations
+  company            Company         @relation(fields: [companyId], references: [id])
+  inventoryItems     InventoryItem[]
+  stockMovementsFrom StockMovement[] @relation("sourceWarehouse")
+  stockMovementsTo   StockMovement[] @relation("destWarehouse")
+  goodsReceipts      GoodsReceipt[]
+}
+
+model InventoryItem {
+  id            String    @id @default(uuid())
+  companyId     String
+  warehouseId   String
+  productId     String?
+  rawMaterialId String?
+  quantity      Float     @default(0.0)
+  batchNumber   String?
+  expiryDate    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  company     Company      @relation(fields: [companyId], references: [id])
+  warehouse   Warehouse    @relation(fields: [warehouseId], references: [id])
+  product     Product?     @relation(fields: [productId], references: [id])
+  rawMaterial RawMaterial? @relation(fields: [rawMaterialId], references: [id])
+}
+
+model StockMovement {
+  id                String    @id @default(uuid())
+  companyId         String
+  sourceWarehouseId String?
+  destWarehouseId   String?
+  productId         String?
+  rawMaterialId     String?
+  quantity          Float
+  type              String
+  reference         String?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  // Relations
+  company         Company    @relation(fields: [companyId], references: [id])
+  sourceWarehouse Warehouse? @relation("sourceWarehouse", fields: [sourceWarehouseId], references: [id])
+  destWarehouse   Warehouse? @relation("destWarehouse", fields: [destWarehouseId], references: [id])
+}
+
+model BillOfMaterials {
+  id          String    @id @default(uuid())
+  companyId   String
+  productId   String
+  name        String
+  description String?
+  version     String    @default("1.0")
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company          Company           @relation(fields: [companyId], references: [id])
+  product          Product           @relation(fields: [productId], references: [id])
+  items            BOMItem[]
+  productionOrders ProductionOrder[]
+}
+
+model BOMItem {
+  id            String    @id @default(uuid())
+  bomId         String
+  rawMaterialId String
+  quantity      Float
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  bom         BillOfMaterials @relation(fields: [bomId], references: [id])
+  rawMaterial RawMaterial     @relation(fields: [rawMaterialId], references: [id])
+}
+
+model ProductionOrder {
+  id               String    @id @default(uuid())
+  companyId        String
+  orderNumber      String    @default("")
+  productId        String
+  bomId            String
+  machineId        String?
+  supervisorId     String?
+  targetQuantity   Float     @default(0.0)
+  quantity         Float     @default(0.0)
+  actualQuantity   Float     @default(0.0)
+  rejectedQuantity Float     @default(0.0)
+  status           String    @default("Pending")
+  cost             Float     @default(0.0)
+  waste            Float     @default(0.0)
+  supervisorNotes  String?
+  verifiedAt       DateTime?
+  startDate        DateTime?
+  endDate          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  // Relations
+  company    Company         @relation(fields: [companyId], references: [id])
+  product    Product         @relation(fields: [productId], references: [id])
+  bom        BillOfMaterials @relation(fields: [bomId], references: [id])
+  machine    Machine?        @relation(fields: [machineId], references: [id])
+  supervisor Employee?       @relation(fields: [supervisorId], references: [id])
+}
+
+model Machine {
+  id                  String    @id @default(uuid())
+  companyId           String
+  name                String
+  code                String
+  category            String    @default("Production")
+  location            String    @default("Shop Floor")
+  modelNumber         String?
+  manufacturer        String?
+  installationDate    DateTime?
+  status              String    @default("Active")
+  runningHours        Float     @default(0.0)
+  lastMaintenance     DateTime?
+  nextMaintenanceDate DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  // Relations
+  company          Company           @relation(fields: [companyId], references: [id])
+  productionOrders ProductionOrder[]
+  maintenanceLogs  MaintenanceLog[]
+}
+
+model MaintenanceLog {
+  id                   String    @id @default(uuid())
+  companyId            String?
+  machineId            String
+  reportedById         String?
+  assignedTechnicianId String?
+  type                 String    @default("Preventive")
+  priority             String    @default("Medium")
+  title                String    @default("Maintenance Log")
+  description          String
+  symptoms             String?
+  rootCause            String?
+  actionTaken          String?
+  status               String    @default("Completed")
+  downtimeHours        Float     @default(0.0)
+  partsCost            Float     @default(0.0)
+  laborCost            Float     @default(0.0)
+  cost                 Float     @default(0.0)
+  totalCost            Float     @default(0.0)
+  scheduledAt          DateTime
+  completedAt          DateTime?
+  notes                String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  deletedAt            DateTime?
+
+  // Relations
+  company    Company?  @relation(fields: [companyId], references: [id])
+  machine    Machine   @relation(fields: [machineId], references: [id])
+  reporter   Employee? @relation("ReportedMaintenance", fields: [reportedById], references: [id])
+  technician Employee? @relation("TechnicianMaintenance", fields: [assignedTechnicianId], references: [id])
+}
+
+model Customer {
+  id          String    @id @default(uuid())
+  companyId   String
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  creditLimit Float     @default(0.0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company     Company      @relation(fields: [companyId], references: [id])
+  salesOrders SalesOrder[]
+  invoices    Invoice[]
+}
+
+model Supplier {
+  id          String    @id @default(uuid())
+  companyId   String
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  rating      Float     @default(5.0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company          Company           @relation(fields: [companyId], references: [id])
+  purchaseOrders   PurchaseOrder[]
+  purchaseInvoices PurchaseInvoice[]
+}
+
+model PurchaseRequest {
+  id                 String    @id @default(uuid())
+  companyId          String
+  prNumber           String
+  departmentId       String?
+  requestedById      String
+  title              String
+  totalEstimatedCost Float     @default(0.0)
+  status             String    @default("PendingApproval")
+  approvedById       String?
+  approvedAt         DateTime?
+  rejectionReason    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  // Relations
+  company    Company               @relation(fields: [companyId], references: [id])
+  department Department?           @relation(fields: [departmentId], references: [id])
+  items      PurchaseRequestItem[]
+}
+
+model PurchaseRequestItem {
+  id                String   @id @default(uuid())
+  purchaseRequestId String
+  rawMaterialId     String?
+  description       String
+  quantity          Float
+  unit              String   @default("kg")
+  estimatedPrice    Float    @default(0.0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  purchaseRequest PurchaseRequest @relation(fields: [purchaseRequestId], references: [id])
+  rawMaterial     RawMaterial?    @relation(fields: [rawMaterialId], references: [id])
+}
+
+model PurchaseOrder {
+  id          String    @id @default(uuid())
+  companyId   String
+  supplierId  String
+  poNumber    String
+  status      String    @default("Draft")
+  totalAmount Float     @default(0.0)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company  Company             @relation(fields: [companyId], references: [id])
+  supplier Supplier            @relation(fields: [supplierId], references: [id])
+  items    PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id              String    @id @default(uuid())
+  purchaseOrderId String
+  rawMaterialId   String
+  quantity        Float
+  unitCost        Float
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  // Relations
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  rawMaterial   RawMaterial   @relation(fields: [rawMaterialId], references: [id])
+}
+
+model SalesOrder {
+  id          String    @id @default(uuid())
+  companyId   String
+  customerId  String
+  soNumber    String
+  status      String    @default("Draft")
+  totalAmount Float     @default(0.0)
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company  Company          @relation(fields: [companyId], references: [id])
+  customer Customer         @relation(fields: [customerId], references: [id])
+  items    SalesOrderItem[]
+  invoices Invoice[]
+}
+
+model SalesOrderItem {
+  id           String    @id @default(uuid())
+  salesOrderId String
+  productId    String
+  quantity     Float
+  unitPrice    Float
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // Relations
+  salesOrder SalesOrder @relation(fields: [salesOrderId], references: [id])
+  product    Product    @relation(fields: [productId], references: [id])
+}
+
+model Invoice {
+  id            String    @id @default(uuid())
+  companyId     String
+  customerId    String
+  salesOrderId  String?
+  invoiceNumber String
+  status        String    @default("Unpaid")
+  dueDate       DateTime
+  subTotal      Float     @default(0.0)
+  taxAmount     Float     @default(0.0)
+  totalAmount   Float     @default(0.0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  // Relations
+  company    Company     @relation(fields: [companyId], references: [id])
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  salesOrder SalesOrder? @relation(fields: [salesOrderId], references: [id])
+  payments   Payment[]
+}
+
+model Payment {
+  id        String   @id @default(uuid())
+  companyId String
+  invoiceId String
+  amount    Float
+  method    String
+  reference String?
+  createdAt DateTime @default(now())
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+}
+
+model Expense {
+  id          String    @id @default(uuid())
+  companyId   String
+  category    String
+  amount      Float
+  description String?
+  date        DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+}
+
+model Task {
+  id           String    @id @default(uuid())
+  companyId    String
+  title        String
+  description  String?
+  departmentId String?
+  createdById  String
+  assignedToId String?
+  priority     String    @default("Medium")
+  status       String    @default("Todo")
+  dueDate      DateTime?
+  completedAt  DateTime?
+  verifiedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  // Relations
+  company    Company     @relation(fields: [companyId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id])
+  creator    User        @relation("TaskCreator", fields: [createdById], references: [id])
+  assignee   User?       @relation("TaskAssignee", fields: [assignedToId], references: [id])
+}
+
+model ApprovalRequest {
+  id            String    @id @default(uuid())
+  companyId     String
+  type          String
+  referenceId   String?
+  title         String
+  description   String?
+  requestedById String
+  approverId    String?
+  status        String    @default("Pending")
+  decisionNotes String?
+  decisionDate  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  company   Company @relation(fields: [companyId], references: [id])
+  requester User    @relation("Requester", fields: [requestedById], references: [id])
+  approver  User?   @relation("Approver", fields: [approverId], references: [id])
+}
+
+model SafetyIncident {
+  id                  String    @id @default(uuid())
+  companyId           String
+  referenceNo         String
+  incidentDate        DateTime  @default(now())
+  reportedById        String
+  type                String    @default("NearMiss")
+  severity            String    @default("Low")
+  location            String
+  description         String
+  rootCause           String?
+  correctiveAction    String?
+  responsiblePersonId String?
+  status              String    @default("Reported")
+  resolvedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // Relations
+  company  Company  @relation(fields: [companyId], references: [id])
+  reporter Employee @relation(fields: [reportedById], references: [id])
+}
+
+model Invitation {
+  id          String    @id @default(uuid())
+  companyId   String
+  employeeId  String
+  email       String
+  role        String    @default("Employee")
+  token       String    @unique
+  status      String    @default("Pending")
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  company  Company  @relation(fields: [companyId], references: [id])
+  employee Employee @relation(fields: [employeeId], references: [id])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  companyId String
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+}
+
+model Announcement {
+  id          String    @id @default(uuid())
+  companyId   String
+  title       String
+  content     String
+  category    String    @default("General")
+  isPublished Boolean   @default(true)
+  publishedAt DateTime  @default(now())
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  companyId  String
+  userId     String?
+  action     String
+  entity     String   @default("General")
+  entityType String?
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+  user    User?   @relation(fields: [userId], references: [id])
+}
+
+model AIConversation {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String
+  message   String
+  response  String
+  createdAt DateTime @default(now())
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String?
+  title     String
+  message   String
+  type      String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+  user    User?   @relation(fields: [userId], references: [id])
+}
+
+model Settings {
+  id        String   @id @default(uuid())
+  companyId String
+  key       String
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, key])
+}
+
+model PurchaseInvoice {
+  id             String    @id @default(uuid())
+  companyId      String
+  supplierId     String?
+  supplierName   String
+  supplierGst    String?
+  invoiceNumber  String
+  invoiceDate    DateTime?
+  poNumber       String?
+  subtotal       Float     @default(0)
+  cgst           Float     @default(0)
+  sgst           Float     @default(0)
+  igst           Float     @default(0)
+  freight        Float     @default(0)
+  packingCharges Float     @default(0)
+  roundOff       Float     @default(0)
+  totalAmount    Float     @default(0)
+  status         String    @default("Posted")
+  rawOcrJson     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  company      Company               @relation(fields: [companyId], references: [id])
+  supplier     Supplier?             @relation(fields: [supplierId], references: [id])
+  items        PurchaseInvoiceItem[]
+  goodsReceipt GoodsReceipt?
+}
+
+model PurchaseInvoiceItem {
+  id                  String   @id @default(uuid())
+  purchaseInvoiceId   String
+  rawMaterialId       String?
+  productId           String?
+  supplierProductName String
+  description         String?
+  hsn                 String?
+  quantity            Float
+  unit                String   @default("pcs")
+  unitPrice           Float
+  discount            Float    @default(0)
+  cgst                Float    @default(0)
+  sgst                Float    @default(0)
+  igst                Float    @default(0)
+  lineTotal           Float
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id])
+  rawMaterial     RawMaterial?    @relation(fields: [rawMaterialId], references: [id])
+  product         Product?        @relation(fields: [productId], references: [id])
+}
+
+model GoodsReceipt {
+  id                String   @id @default(uuid())
+  companyId         String
+  purchaseInvoiceId String   @unique
+  warehouseId       String
+  receivedAt        DateTime @default(now())
+  notes             String?
+  createdAt         DateTime @default(now())
+
+  company         Company         @relation(fields: [companyId], references: [id])
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchaseInvoiceId], references: [id])
+  warehouse       Warehouse       @relation(fields: [warehouseId], references: [id])
+}
+
+model InvoiceAIAlias {
+  id                  String   @id @default(uuid())
+  companyId           String
+  supplierProductName String
+  internalName        String
+  rawMaterialId       String?
+  productId           String?
+  confidence          Float    @default(1.0)
+  usageCount          Int      @default(1)
+  lastUsedAt          DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  company     Company      @relation(fields: [companyId], references: [id])
+  rawMaterial RawMaterial? @relation(fields: [rawMaterialId], references: [id])
+  product     Product?     @relation(fields: [productId], references: [id])
+
+  @@unique([companyId, supplierProductName])
+}
