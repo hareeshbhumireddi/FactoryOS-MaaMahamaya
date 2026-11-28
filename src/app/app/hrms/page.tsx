@@ -50,6 +50,8 @@ export default function HRMSCenterPage() {
   // Employees data
   const [employees, setEmployees] = useState<any[]>([]);
   const [employeeSearch, setEmployeeSearch] = useState('');
+  const [empDeptFilter, setEmpDeptFilter] = useState('ALL');
+  const [empDesignationFilter, setEmpDesignationFilter] = useState('ALL');
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
   const [newEmpData, setNewEmpData] = useState({
     firstName: '',
@@ -378,12 +380,33 @@ export default function HRMSCenterPage() {
     }
   };
 
-  const filteredEmployees = employees.filter(
-    (e) =>
-      e.fullName.toLowerCase().includes(employeeSearch.toLowerCase()) ||
-      e.employeeCode.toLowerCase().includes(employeeSearch.toLowerCase()) ||
-      (e.workEmail && e.workEmail.toLowerCase().includes(employeeSearch.toLowerCase()))
-  );
+  // Extract unique departments & designations for filtering
+  const hrmsDepartments = Array.from(
+    new Set(employees.map((e) => e.department?.name || e.dept?.name || e.department).filter(Boolean))
+  ).sort();
+
+  const hrmsDesignations = Array.from(
+    new Set(employees.map((e) => e.designation?.title || e.designation || e.role).filter(Boolean))
+  ).sort();
+
+  const filteredEmployees = employees.filter((e) => {
+    const q = employeeSearch.toLowerCase().trim();
+    const deptName = e.department?.name || e.dept?.name || e.department || '';
+    const desigTitle = e.designation?.title || e.designation || e.role || '';
+
+    const matchesSearch =
+      !q ||
+      e.fullName.toLowerCase().includes(q) ||
+      e.employeeCode.toLowerCase().includes(q) ||
+      (e.workEmail && e.workEmail.toLowerCase().includes(q)) ||
+      deptName.toLowerCase().includes(q) ||
+      desigTitle.toLowerCase().includes(q);
+
+    const matchesDept = empDeptFilter === 'ALL' || deptName === empDeptFilter;
+    const matchesDesig = empDesignationFilter === 'ALL' || desigTitle === empDesignationFilter;
+
+    return matchesSearch && matchesDept && matchesDesig;
+  });
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -543,18 +566,76 @@ export default function HRMSCenterPage() {
       {/* TAB 1: EMPLOYEE DIRECTORY */}
       {activeTab === 'employees' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/60 border border-slate-800 p-3.5 rounded-xl">
+            {/* Search Input */}
+            <div className="relative flex-1 min-w-[240px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Search by name, ID, email..."
+                placeholder="Search by name, ID, email, designation..."
                 value={employeeSearch}
                 onChange={(e) => setEmployeeSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full pl-9 pr-4 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
+              {employeeSearch && (
+                <button
+                  onClick={() => setEmployeeSearch('')}
+                  className="absolute right-3 top-2 text-slate-400 hover:text-white text-xs"
+                >
+                  ✕
+                </button>
+              )}
             </div>
-            <span className="text-xs text-slate-400">{filteredEmployees.length} registered employees</span>
+
+            {/* Department & Designation Dropdown Filters */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-semibold text-slate-400">Filter:</span>
+
+              {/* Department Dropdown */}
+              <select
+                value={empDeptFilter}
+                onChange={(e) => setEmpDeptFilter(e.target.value)}
+                className="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+              >
+                <option value="ALL">All Departments</option>
+                {hrmsDepartments.map((dept: any) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+
+              {/* Designation Dropdown */}
+              <select
+                value={empDesignationFilter}
+                onChange={(e) => setEmpDesignationFilter(e.target.value)}
+                className="h-8 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs text-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+              >
+                <option value="ALL">All Designations</option>
+                {hrmsDesignations.map((desig: any) => (
+                  <option key={desig} value={desig}>
+                    {desig}
+                  </option>
+                ))}
+              </select>
+
+              {(employeeSearch || empDeptFilter !== 'ALL' || empDesignationFilter !== 'ALL') && (
+                <button
+                  onClick={() => {
+                    setEmployeeSearch('');
+                    setEmpDeptFilter('ALL');
+                    setEmpDesignationFilter('ALL');
+                  }}
+                  className="text-[11px] font-semibold text-rose-400 hover:underline px-1"
+                >
+                  Reset
+                </button>
+              )}
+
+              <span className="text-xs text-slate-400 ml-1">
+                Showing <strong className="text-white">{filteredEmployees.length}</strong> of {employees.length}
+              </span>
+            </div>
           </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-lg">

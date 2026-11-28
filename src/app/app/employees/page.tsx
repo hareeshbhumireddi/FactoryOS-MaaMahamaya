@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Users, Plus, UserCheck, UserX, IndianRupee, Calendar,
   X, ChevronLeft, ChevronRight, Clock, CheckCircle2, XCircle, AlertCircle, Coffee,
+  Search, Filter,
 } from 'lucide-react';
 import { TableSkeleton } from '@/components/skeleton';
 
@@ -194,6 +195,11 @@ export default function EmployeesPage() {
   const [role, setRole] = useState('');
   const [salary, setSalary] = useState('');
 
+  // Search & Filter States
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState('ALL');
+  const [selectedRoleFilter, setSelectedRoleFilter] = useState('ALL');
+
   const loadEmployees = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/employees');
@@ -282,6 +288,41 @@ export default function EmployeesPage() {
   const totalPayroll = employees.reduce((sum, e) => sum + e.salary, 0);
   const markedToday = employees.filter(e => getAttendanceForDate(e, selectedDate)).length;
   const presentOnDate = employees.filter(e => getAttendanceForDate(e, selectedDate)?.status === 'Present').length;
+
+  // Extract unique departments & designations/roles
+  const departmentsList = useMemo(() => {
+    const set = new Set<string>();
+    employees.forEach(e => {
+      if (e.department) set.add(e.department);
+    });
+    return Array.from(set).sort();
+  }, [employees]);
+
+  const rolesList = useMemo(() => {
+    const set = new Set<string>();
+    employees.forEach(e => {
+      if (e.role) set.add(e.role);
+    });
+    return Array.from(set).sort();
+  }, [employees]);
+
+  // Filtered employees list
+  const filteredEmployees = useMemo(() => {
+    return employees.filter(emp => {
+      const q = searchTerm.toLowerCase().trim();
+      const matchesSearch = !q ||
+        emp.name.toLowerCase().includes(q) ||
+        (emp.email && emp.email.toLowerCase().includes(q)) ||
+        (emp.phone && emp.phone.includes(q)) ||
+        (emp.role && emp.role.toLowerCase().includes(q)) ||
+        emp.department.toLowerCase().includes(q);
+
+      const matchesDept = selectedDeptFilter === 'ALL' || emp.department === selectedDeptFilter;
+      const matchesRole = selectedRoleFilter === 'ALL' || (emp.role || 'Staff') === selectedRoleFilter;
+
+      return matchesSearch && matchesDept && matchesRole;
+    });
+  }, [employees, searchTerm, selectedDeptFilter, selectedRoleFilter]);
 
   if (loading) return <TableSkeleton />;
 
@@ -407,10 +448,103 @@ export default function EmployeesPage() {
         </button>
       </div>
 
+      {/* Search Bar & Dropdown Filters */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
+        {/* Search input */}
+        <div className="relative flex-1 min-w-[240px]">
+          <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5" />
+          <input
+            type="text"
+            placeholder="Search by name, role, email, phone or department..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 rounded-xl border border-border bg-secondary/30 text-xs focus:outline-none focus:ring-1 focus:ring-primary transition"
+          />
+          {searchTerm && (
+            <button
+              onClick={() => setSearchTerm('')}
+              className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground text-xs"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Dropdown Filters */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Filter className="w-3.5 h-3.5 text-primary" />
+            <span className="font-semibold">Filter:</span>
+          </div>
+
+          {/* Department Filter */}
+          <select
+            value={selectedDeptFilter}
+            onChange={(e) => setSelectedDeptFilter(e.target.value)}
+            className="h-8 rounded-lg border border-border bg-secondary/30 px-2.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+          >
+            <option value="ALL">All Departments</option>
+            {departmentsList.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
+
+          {/* Designation / Role Filter */}
+          <select
+            value={selectedRoleFilter}
+            onChange={(e) => setSelectedRoleFilter(e.target.value)}
+            className="h-8 rounded-lg border border-border bg-secondary/30 px-2.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+          >
+            <option value="ALL">All Designations</option>
+            {rolesList.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+
+          {/* Clear Filters Button */}
+          {(searchTerm || selectedDeptFilter !== 'ALL' || selectedRoleFilter !== 'ALL') && (
+            <button
+              onClick={() => {
+                setSearchTerm('');
+                setSelectedDeptFilter('ALL');
+                setSelectedRoleFilter('ALL');
+              }}
+              className="text-[11px] font-semibold text-rose-500 hover:underline px-1 py-1"
+            >
+              Reset
+            </button>
+          )}
+
+          <span className="text-[11px] text-muted-foreground ml-1">
+            Showing <strong className="text-foreground">{filteredEmployees.length}</strong> of {employees.length}
+          </span>
+        </div>
+      </div>
+
       {/* Employees Table */}
-      {employees.length === 0 ? (
+      {filteredEmployees.length === 0 ? (
         <div className="rounded-2xl border border-border bg-card p-12 text-center text-xs text-muted-foreground">
-          No employees registered. Add a team member to get started.
+          {employees.length === 0 ? (
+            'No employees registered. Add a team member to get started.'
+          ) : (
+            <div>
+              <p className="font-medium text-foreground mb-1">No employees match your search or filter criteria.</p>
+              <button
+                onClick={() => {
+                  setSearchTerm('');
+                  setSelectedDeptFilter('ALL');
+                  setSelectedRoleFilter('ALL');
+                }}
+                className="text-primary hover:underline text-xs mt-1"
+              >
+                Clear all filters
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl border border-border bg-card overflow-hidden">
@@ -426,7 +560,7 @@ export default function EmployeesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {employees.map((emp) => {
+              {filteredEmployees.map((emp) => {
                 const att = getAttendanceForDate(emp, selectedDate);
                 const status = att?.status as AttendanceStatus | undefined;
                 const cfg = status ? STATUS_CONFIG[status] : null;
