@@ -3,12 +3,14 @@
 import React, { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Eye, EyeOff, Lock, Mail, ArrowRight, Loader2, ShieldCheck, UserCheck, Briefcase, Factory, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ArrowRight, Loader2, ShieldCheck, UserCheck, Briefcase, Factory, User, Sun, Moon } from 'lucide-react';
 import { FactoryOSLogo } from '@/components/factoryos-logo';
+import { useTheme } from '@/components/theme-context';
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { theme, toggleTheme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -85,19 +87,29 @@ export function LoginForm() {
     <div className="w-full max-w-md mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <Link href="/" className="inline-flex items-center gap-2 group">
-          <FactoryOSLogo size={32} variant="dark" />
+          <FactoryOSLogo size={32} variant={theme === 'dark' ? 'light' : 'dark'} />
         </Link>
-        <Link
-          href="/"
-          className="text-xs font-medium text-slate-500 hover:text-indigo-600 transition flex items-center gap-1"
-        >
-          ← Public Website
-        </Link>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle Dark/Light Mode"
+            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+          </button>
+          <Link
+            href="/"
+            className="text-xs font-medium text-slate-500 hover:text-indigo-600 transition flex items-center gap-1"
+          >
+            ← Public Website
+          </Link>
+        </div>
       </div>
 
       <div>
-        <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Enterprise Console Sign In</h2>
-        <p className="text-sm text-slate-500 mt-1">Maa Mahamaya Enterprise Management System</p>
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Enterprise Console Sign In</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Maa Mahamaya Enterprise Management System</p>
       </div>
 
       {error && (
@@ -108,7 +120,7 @@ export function LoginForm() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Work Email
           </label>
           <div className="relative">
@@ -119,21 +131,21 @@ export function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@maamahamaya.com"
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
+              className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
             />
           </div>
         </div>
 
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Password
             </label>
             <div className="flex items-center gap-3">
-              <Link href="/forgot-password" className="text-xs text-slate-500 hover:text-indigo-700 font-medium">
+              <Link href="/forgot-password" className="text-xs text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium">
                 Forgot password?
               </Link>
-              <Link href="/activate" className="text-xs text-indigo-600 hover:text-indigo-700 font-medium">
+              <Link href="/activate" className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 font-medium">
                 Activate Account?
               </Link>
             </div>
@@ -146,7 +158,7 @@ export function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
-              className="w-full pl-9 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
+              className="w-full pl-9 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
             />
             <button
               type="button"
@@ -176,8 +188,8 @@ export function LoginForm() {
       </form>
 
       {/* Role Demonstration Quick Access */}
-      <div className="pt-4 border-t border-slate-200/80">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5 text-center">
+      <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5 text-center">
           1-Click Role-Based Demo Accounts
         </p>
         <div className="grid grid-cols-2 gap-2">
@@ -202,9 +214,9 @@ export function LoginForm() {
       </div>
 
       <div className="text-center pt-2">
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Have an invitation link?{' '}
-          <Link href="/activate" className="font-semibold text-indigo-600 hover:text-indigo-700">
+          <Link href="/activate" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300">
             Activate your account here
           </Link>
         </p>
