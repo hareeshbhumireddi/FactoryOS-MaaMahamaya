@@ -93,7 +93,7 @@ export function FactoryOSLogo({
               fontSize: '0.85rem',
               letterSpacing: '-0.02em',
               lineHeight: 1,
-              background: isDark
+              backgroundImage: isDark
                 ? 'linear-gradient(90deg, #2560EA 0%, #00C8FF 100%)'
                 : 'linear-gradient(90deg, #1d4dd1 0%, #0099cc 100%)',
               WebkitBackgroundClip: 'text',
