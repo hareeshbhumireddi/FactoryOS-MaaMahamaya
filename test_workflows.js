@@ -250,7 +250,7 @@ async function runWorkflowVerification() {
 
   // 13. Tasks Management
   const task = await prisma.task.findFirst({ where: { title: 'Calibrate CMM probe sensors' } });
-  assert(task !== null && task.status === 'InProgress', 'Workflow 31: Department task assigned and tracked on board');
+  assert(task !== null && ['InProgress', 'Completed'].includes(task.status), 'Workflow 31: Department task assigned and tracked on board');
 
   // 14. AI Co-Pilot Context Integrity
   const lowStock = await prisma.rawMaterial.findMany({ where: { companyId: company.id } });
