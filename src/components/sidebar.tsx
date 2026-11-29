@@ -28,6 +28,7 @@ import {
   CheckSquare,
   FileText,
   GitBranch,
+  Repeat,
   ShieldCheck,
 } from 'lucide-react';
 import { FactoryOSLogo } from '@/components/factoryos-logo';
@@ -96,6 +97,7 @@ export default function Sidebar() {
   } else if (role === 'Supervisor') {
     navItems = [
       { name: 'Supervisor Desk', href: '/app/supervisor', icon: Layers },
+      { name: 'Shift Handover', href: '/app/shift-handover', icon: Repeat },
       { name: 'Production', href: '/app/production', icon: ClipboardList },
       { name: 'Batch Traceability', href: '/app/traceability', icon: GitBranch },
       { name: 'Quality (QMS)', href: '/app/quality', icon: CheckCircle2 },
@@ -107,6 +109,7 @@ export default function Sidebar() {
   } else if (role === 'Department Manager') {
     navItems = [
       { name: 'Manager Desk', href: '/app/manager', icon: Briefcase },
+      { name: 'Shift Handover', href: '/app/shift-handover', icon: Repeat },
       { name: 'Approvals Queue', href: '/app/manager#approvals', icon: CheckCircle2 },
       { name: 'Procurement (SRM)', href: '/app/procurement', icon: ShoppingCart },
       { name: 'Batch Traceability', href: '/app/traceability', icon: GitBranch },
@@ -133,6 +136,7 @@ export default function Sidebar() {
     // Super Admin / Company Admin / Owner
     navItems = [
       { name: 'Executive Dashboard', href: '/app/dashboard', icon: LayoutDashboard },
+      { name: 'Shift Handover AI', href: '/app/shift-handover', icon: Repeat },
       { name: 'Operational Intelligence', href: '/app/intelligence', icon: BarChart3 },
       { name: 'Procurement (SRM)', href: '/app/procurement', icon: ShoppingCart },
       { name: 'Batch Traceability', href: '/app/traceability', icon: GitBranch },

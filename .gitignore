@@ -43,3 +43,6 @@ next-env.d.ts
 
 # local demonstration database
 /prisma/dev.db
+/prisma/backups/
+*.json.report
+

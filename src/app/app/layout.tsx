@@ -14,17 +14,17 @@ export default function ProtectedLayout({
       <Sidebar />
 
       {/* Main Viewport */}
-      <div className="flex-1 flex flex-col pl-64">
+      <div className="flex-1 flex flex-col md:pl-64 min-w-0 overflow-x-hidden">
         {/* Upper Header bar */}
         <Header />
 
         {/* Scrollable View Area */}
         <main
-          className="flex-1 overflow-y-auto animate-fade-in"
+          className="flex-1 overflow-y-auto overflow-x-hidden animate-fade-in"
           style={{
             paddingTop: '5rem',
-            paddingLeft: '2rem',
-            paddingRight: '2rem',
+            paddingLeft: '1.25rem',
+            paddingRight: '1.25rem',
             paddingBottom: '2.5rem',
           }}
         >

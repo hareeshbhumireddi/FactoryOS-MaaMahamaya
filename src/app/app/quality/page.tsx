@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, CheckCircle2, AlertTriangle, AlertCircle, Plus, RefreshCw, FileText, Check, X, ClipboardList } from 'lucide-react';
 
 export default function QualityPage() {
@@ -27,7 +27,7 @@ export default function QualityPage() {
   const [ncrDescription, setNcrDescription] = useState('');
   const [ncrRootCause, setNcrRootCause] = useState('');
 
-  const loadQMS = async () => {
+  const loadQMS = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/v1/quality');
@@ -42,11 +42,20 @@ export default function QualityPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadQMS();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadQMS();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadQMS]);
 
   const handleCreateInspection = async (e: React.FormEvent) => {
     e.preventDefault();

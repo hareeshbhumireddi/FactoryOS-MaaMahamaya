@@ -44,7 +44,7 @@ export function AttendanceWidget() {
   const getLocalStorageKey = (key: string) => `factoryos_attendance_${key}`;
 
   // Fetch current status
-  const fetchStatus = async () => {
+  const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/attendance');
       if (res.ok) {
@@ -56,7 +56,7 @@ export function AttendanceWidget() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   // Clock tick
   useEffect(() => {

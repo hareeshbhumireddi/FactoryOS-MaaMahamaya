@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   TrendingUp,
   ShieldCheck,
@@ -44,7 +44,7 @@ export default function OperationalIntelligencePage() {
   const [deliveryRating, setDeliveryRating] = useState(5);
   const [auditNotes, setAuditNotes] = useState('');
 
-  const loadAllIntelligence = async () => {
+  const loadAllIntelligence = useCallback(async () => {
     setLoading(true);
     try {
       const [supRes, aprRes, planRes, audRes, altRes] = await Promise.all([
@@ -85,11 +85,20 @@ export default function OperationalIntelligencePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadAllIntelligence();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadAllIntelligence();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadAllIntelligence]);
 
   const handleDecision = async (id: string, decision: 'Approved' | 'Rejected') => {
     try {

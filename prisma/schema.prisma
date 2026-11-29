@@ -84,6 +84,7 @@ model Company {
   supplierEvaluations     SupplierEvaluation[]
   inventoryReservations   InventoryReservation[]
   operationalAlerts       OperationalAlert[]
+  shiftHandovers          ShiftHandover[]
 }
 
 model User {
@@ -1538,3 +1539,80 @@ model OperationalAlert {
 
   company Company @relation(fields: [companyId], references: [id])
 }
+
+model ShiftHandover {
+  id                     String                 @id @default(uuid())
+  companyId              String
+  departmentId           String?
+  handoverNumber         String                 @unique
+  date                   DateTime               @default(now())
+  shift                  String
+  startTime              String?
+  endTime                String?
+  outgoingSupervisorId   String
+  outgoingSupervisorName String
+  incomingSupervisorId   String
+  incomingSupervisorName String
+  productionTarget       Float                  @default(0.0)
+  actualProduction       Float                  @default(0.0)
+  achievementPercentage  Float                  @default(0.0)
+  productionLosses       Float                  @default(0.0)
+  summary                String?
+  aiSummary              String?
+  riskLevel              String                 @default("LOW")
+  riskReason             String?
+  status                 String                 @default("Draft")
+  remarks                String?
+  operationalSnapshot    String?
+  submittedAt            DateTime?
+  acknowledgedAt         DateTime?
+  acknowledgedById       String?
+  acknowledgementNotes   String?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  company                Company                @relation(fields: [companyId], references: [id])
+  tasks                  ShiftHandoverTask[]
+  history                ShiftHandoverHistory[]
+
+  @@index([companyId, date])
+  @@index([companyId, status])
+  @@index([companyId, shift])
+}
+
+model ShiftHandoverTask {
+  id              String        @id @default(uuid())
+  handoverId      String
+  title           String
+  description     String?
+  relatedModule   String?
+  relatedRecordId String?
+  priority        String        @default("Medium")
+  assignedTo      String?
+  assignedToId    String?
+  dueAt           DateTime?
+  status          String        @default("Pending")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  handover        ShiftHandover @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+
+  @@index([handoverId])
+  @@index([priority])
+}
+
+model ShiftHandoverHistory {
+  id         String        @id @default(uuid())
+  handoverId String
+  actorId    String
+  actorName  String
+  actorRole  String?
+  action     String
+  remarks    String?
+  timestamp  DateTime      @default(now())
+
+  handover   ShiftHandover @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+
+  @@index([handoverId])
+}
+

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ShoppingCart, CheckCircle2, AlertTriangle, Plus, RefreshCw, FileText, ArrowRight, DollarSign, Users, PackageCheck } from 'lucide-react';
 
 export default function ProcurementPage() {
@@ -38,7 +38,7 @@ export default function ProcurementPage() {
   const [grnQuantity, setGrnQuantity] = useState(100);
   const [grnChallan, setGrnChallan] = useState('');
 
-  const loadProcurement = async () => {
+  const loadProcurement = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/v1/procurement');
@@ -62,11 +62,20 @@ export default function ProcurementPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [quoteSupplierId, selectedMaterial]);
 
   useEffect(() => {
-    loadProcurement();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadProcurement();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadProcurement]);
 
   const handleCreateRequisition = async (e: React.FormEvent) => {
     e.preventDefault();

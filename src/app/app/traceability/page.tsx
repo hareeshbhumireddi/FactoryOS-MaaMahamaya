@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { GitBranch, ShieldAlert, CheckCircle2, AlertTriangle, Search, Plus, Filter, ArrowRight, RefreshCw, Layers, ShieldCheck } from 'lucide-react';
 
 export default function TraceabilityPage() {
@@ -17,7 +17,7 @@ export default function TraceabilityPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/traceability?search=${encodeURIComponent(search)}&status=${statusFilter}`);
@@ -32,11 +32,20 @@ export default function TraceabilityPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, statusFilter]);
 
   useEffect(() => {
-    loadData();
-  }, [statusFilter]);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadData();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadData]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

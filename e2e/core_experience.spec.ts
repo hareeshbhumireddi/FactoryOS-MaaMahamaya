@@ -28,4 +28,13 @@ test.describe('FactoryOS AI — Core UI & Role Tests', () => {
     await page.waitForURL('**/app/dashboard', { timeout: 10000 });
     await expect(page.locator('text=MAA MAHAMAYA')).toBeVisible();
   });
+
+  test('Shift Handover Intelligence page loads with KPI and roster for Supervisor', async ({ page }) => {
+    await page.goto('/login');
+    await page.click('button:has-text("Supervisor")');
+    await page.waitForURL('**/app/supervisor', { timeout: 10000 });
+    await page.goto('/app/shift-handover');
+    await expect(page.locator('text=Shift Handover Intelligence')).toBeVisible();
+    await expect(page.locator('text=New Shift Handover')).toBeVisible();
+  });
 });
