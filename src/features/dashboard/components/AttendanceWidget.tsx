@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Clock, MapPin, Play, Square, Coffee, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface AttendanceRecord {
