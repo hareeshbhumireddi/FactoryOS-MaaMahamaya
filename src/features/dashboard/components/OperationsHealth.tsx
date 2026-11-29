@@ -9,6 +9,10 @@ interface OperationsHealthProps {
 }
 
 export function OperationsHealth({ data }: OperationsHealthProps) {
+  const score = data.metrics.healthScore;
+  const statusText = score >= 80 ? 'System optimal' : score >= 50 ? 'Moderate health' : 'Attention required';
+  const statusColor = score >= 80 ? 'var(--status-success-text)' : score >= 50 ? 'var(--status-warning-text)' : 'var(--status-danger-text)';
+
   return (
     <div className="card p-5 animate-fade-in-up" style={{ animationDelay: '0.5s' }}>
       <div className="flex items-center justify-between">
@@ -17,10 +21,10 @@ export function OperationsHealth({ data }: OperationsHealthProps) {
             Operations Health
           </p>
           <p className="text-2xl font-black" style={{ color: 'var(--foreground)' }}>
-            {data.metrics.healthScore}%
+            {score}%
           </p>
-          <p className="text-[11px] mt-1" style={{ color: 'var(--status-success-text)' }}>
-            System optimal
+          <p className="text-[11px] mt-1 font-semibold" style={{ color: statusColor }}>
+            {statusText}
           </p>
         </div>
         <div className="rounded-xl p-3" style={{ backgroundColor: 'var(--metric-bg)' }}>

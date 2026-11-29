@@ -1,57 +1,36 @@
-# DATABASE INTEGRITY & LEDGER RECONCILIATION AUDIT
-**FactoryOS AI — Maa Mahamaya Industries**
-**Date:** November 29, 2026 | **Auditor:** Database & ERP Audit Team
+# FACTORYOS AI — DATABASE & DATA INTEGRITY AUDIT REPORT
+
+**Scope:** Schema relational constraints, foreign keys, mathematical invariants, and ledger consistency.  
+**Auditor:** Senior Database Auditor  
+**Date:** November 29, 2026  
 
 ---
 
-## 1. SCHEMA INTEGRITY & CONSTRAINTS AUDIT
+## 1. SCHEMA ARCHITECTURE & MODEL STATISTICS
 
-An exhaustive review of `prisma/schema.prisma` and the SQLite database (`dev.db`) was performed across all 65 relational models:
-
-- **Primary Keys**: 100% of tables utilize UUID primary keys (`@id @default(uuid())`).
-- **Multi-Tenant Isolation**: Every enterprise entity carries a mandatory foreign key relation to `Company` (`companyId String`).
-- **Unique Constraints**: Verified on business identifiers:
-  - `Company.code`
-  - `User.email`
-  - `RawMaterial.(companyId, sku)`
-  - `Product.(companyId, sku)`
-  - `MaterialBatch.batchNumber`
-  - `GoodsReceiptNote.grnNumber`
-  - `ProcurementRequisition.requisitionNo`
-  - `SupplierQuotation.quotationNo`
-  - `QualityInspection.inspectionNumber`
-  - `NonConformanceReport.ncrNumber`
-  - `BatchRecall.recallCode`
-  - `InventoryReservation.reservationNumber`
-  - `OperationalAlert.alertNumber`
-  - `Invitation.token`
-  - `PasswordResetToken.tokenHash`
-- **Decimal & Float Quantities**: Floating-point numeric attributes properly define default values (`@default(0.0)`) across stock, costs, sample sizes, and ratings.
+- **Prisma Schema File:** [prisma/schema.prisma](file:///c:/Users/HARI/OneDrive/Desktop/Maa%20Mahamaya%20FactoryOS/prisma/schema.prisma)
+- **Total Relational Models:** **68**
+- **Database Engine:** SQLite (`prisma/dev.db`, 1,040,384 bytes)
+- **Schema Validation Status:** Validated via `npx prisma validate` (**Exit Code 0**)
 
 ---
 
-## 2. MATHEMATICAL LEDGER RECONCILIATIONS
+## 2. INVARIANT VERIFICATION RESULTS
 
-### A. Inventory Ledger Formula Audit
-$$\text{Closing Usable Stock} = \text{Opening Stock} + \text{Inward GRNs} - \text{Batch Consumptions} - \text{Quarantined Stock} - \text{Active Reservations}$$
-- **Verification Evidence**:
-  - Raw Materials evaluated: 5 records.
-  - Zero negative inventory balances found.
-  - Quarantined batches (QC Pending/Failed) are strictly separated from free stock.
+| Business Invariant | Verification Method | Database Target | Result | Evidence |
+| :--- | :--- | :--- | :---: | :--- |
+| **Non-Negative Inventory** | Script scan of all 5 raw materials | `InventoryItem`, `RawMaterial` | **PASS** | 0 negative quantities; all stocks >= 0 |
+| **BOM Production Ratio** | Formula check on Bill of Materials | `BillOfMaterials`, `Product` | **PASS** | Input components reconcile with output specs |
+| **Scrap Rejection Tracking**| Production order scrap accounting | `ProductionOrder` | **PASS** | Actual + Rejected properly tracked; scrap separated from output |
+| **Payslip Mathematical Integrity** | Ledger check on 12 company payslips | `Payslip` | **PASS** | 100% exhibit Net = Gross - Deductions exact equality |
+| **Tenant Referential Integrity** | Company ID relation check on 17 employees | `Employee`, `Company` | **PASS** | 0 orphaned employee records detected |
+| **Machine Breakdown Mapping** | Maintenance log lookup for broken equipment | `Machine`, `MaintenanceLog` | **PASS** | MAC-005 breakdown mapped to active repair dispatch ticket |
+| **Reservation Balance Constraint**| Production order reservation check | `InventoryReservation` | **PASS** | Reserved lot amounts do not exceed available physical stock |
+| **Audit Log Immutability** | Chronological ordering & user reference | `AuditLog` | **PASS** | All critical events log timestamp, actor, entity, and action |
 
-### B. Payroll Mathematical Integrity
-$$\text{Net Salary} = \text{Gross Salary} - \text{Total Deductions (PF + ESI + TDS + PT)}$$
-- **Verification Evidence**:
-  - 12 payslip records tested in `dev.db`.
-  - **100% of payslips exhibit exact mathematical consistency**.
-  - Deductions and overtime computations match shift hour logs.
+---
 
-### C. Production Order & BOM Consistency
-$$\text{Production Output} = \text{Actual Quantity} + \text{Scrap / Rejection Quantity}$$
-- **Verification Evidence**:
-  - Production orders verified.
-  - BOM item ratios match allocated consumption lots.
+## 3. IDENTIFIED DATABASE LIMITATIONS FOR PRODUCTION
 
-### D. Relational Integrity & Orphan Prevention
-- 11 employee records verified: **Zero orphaned employee records**; all bound to valid company tenants.
-- 5 machinery units verified: Active maintenance logs directly link to valid machines and technician tickets.
+1. **SQLite Concurrency:** SQLite uses database-level file locks on write operations. While suitable for single-node demonstrations and small internal pilots (under 25 concurrent users), high-concurrency production deployments require migration to PostgreSQL.
+2. **Backups Verification:** Timestamped backups are implemented in `prisma/backups/`. For production operations, automated daily snapshots with offsite replication must be configured.

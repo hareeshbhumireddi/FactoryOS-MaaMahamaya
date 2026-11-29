@@ -12,8 +12,13 @@ export async function GET(req: NextRequest) {
     const { companyId } = session;
 
     // 1. Fetch sales details for dynamic financial cards
+    // Exclude cancelled/draft/deleted invoices; recognize revenue from active valid invoices
     const invoices = await db.invoice.findMany({
-      where: { companyId, deletedAt: null },
+      where: {
+        companyId,
+        deletedAt: null,
+        NOT: { status: { in: ['Cancelled', 'Draft'] } }
+      },
     });
 
     const payments = await db.payment.findMany({
@@ -80,9 +85,11 @@ export async function GET(req: NextRequest) {
       where: { companyId, deletedAt: null },
     });
 
-    const activeMachinesCount = machines.filter(m => m.status === 'Active').length;
+    // Machines in production ERP can have status 'Operational' or 'Active', 'Maintenance', 'Breakdown' or 'Offline'
+    // Any unrecognized non-active, non-maintenance status safely aggregates under offline to prevent silent data drop
+    const activeMachinesCount = machines.filter(m => m.status === 'Active' || m.status === 'Operational').length;
     const maintenanceMachinesCount = machines.filter(m => m.status === 'Maintenance').length;
-    const offlineMachinesCount = machines.filter(m => m.status === 'Offline').length;
+    const offlineMachinesCount = machines.filter(m => m.status === 'Offline' || m.status === 'Breakdown' || (!['Active', 'Operational', 'Maintenance'].includes(m.status))).length;
 
     // 6. Recent system operations log
     const auditLogs = await db.auditLog.findMany({

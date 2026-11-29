@@ -30,10 +30,17 @@ export function AttendanceWidget() {
   const [currentTime, setCurrentTime] = useState<string>('');
   const [currentDate, setCurrentDate] = useState<string>('');
   
-  // Stopwatch states
+  // Stopwatch states (lazy initializers read localStorage safely on client)
   const [elapsedTime, setElapsedTime] = useState<string>('00:00:00');
-  const [isOnBreak, setIsOnBreak] = useState<boolean>(false);
-  const [breakAccumulatedMs, setBreakAccumulatedMs] = useState<number>(0);
+  const [isOnBreak, setIsOnBreak] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('factoryos_attendance_isOnBreak') === 'true';
+  });
+  const [breakAccumulatedMs, setBreakAccumulatedMs] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    const stored = localStorage.getItem('factoryos_attendance_breakAccumulatedMs');
+    return stored ? parseInt(stored, 10) : 0;
+  });
   const breakStartRef = useRef<number | null>(null);
   
   // Geolocation
@@ -48,8 +55,20 @@ export function AttendanceWidget() {
     try {
       const res = await fetch('/api/v1/attendance');
       if (res.ok) {
-        const payload: AttendanceStatusResponse = await res.json();
-        setData(payload);
+        const payload = await res.json();
+        // Support both today and attendanceToday naming from attendance API
+        const normalizedData: AttendanceStatusResponse = {
+          employee: payload.employee || {
+            id: '',
+            name: '',
+            email: null,
+            department: 'Operations',
+            role: null,
+          },
+          attendanceToday: payload.attendanceToday ?? payload.today ?? null,
+          history: payload.history || [],
+        };
+        setData(normalizedData);
       }
     } catch (err) {
       console.error('Failed to load attendance status', err);
@@ -70,7 +89,7 @@ export function AttendanceWidget() {
     return () => clearInterval(interval);
   }, []);
 
-  // Sync break state with localStorage on mount
+  // Sync initial state and breakStart on mount
   useEffect(() => {
     let ignore = false;
     async function init() {
@@ -80,18 +99,11 @@ export function AttendanceWidget() {
     }
     init();
 
-    const storedBreak = localStorage.getItem(getLocalStorageKey('isOnBreak'));
-    const storedAccumulated = localStorage.getItem(getLocalStorageKey('breakAccumulatedMs'));
-    const storedBreakStart = localStorage.getItem(getLocalStorageKey('breakStart'));
-
-    if (storedBreak === 'true') {
-      setIsOnBreak(true);
-    }
-    if (storedAccumulated) {
-      setBreakAccumulatedMs(parseInt(storedAccumulated, 10));
-    }
-    if (storedBreakStart) {
-      breakStartRef.current = parseInt(storedBreakStart, 10);
+    if (typeof window !== 'undefined') {
+      const storedBreakStart = localStorage.getItem(getLocalStorageKey('breakStart'));
+      if (storedBreakStart) {
+        breakStartRef.current = parseInt(storedBreakStart, 10);
+      }
     }
 
     return () => {
@@ -102,7 +114,6 @@ export function AttendanceWidget() {
   // Active stopwatch tick when clocked in
   useEffect(() => {
     if (!data?.attendanceToday?.clockIn || data.attendanceToday.clockOut) {
-      setElapsedTime('00:00:00');
       return;
     }
 
