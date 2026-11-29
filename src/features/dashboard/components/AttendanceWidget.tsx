@@ -72,7 +72,13 @@ export function AttendanceWidget() {
 
   // Sync break state with localStorage on mount
   useEffect(() => {
-    fetchStatus();
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await fetchStatus();
+      }
+    }
+    init();
 
     const storedBreak = localStorage.getItem(getLocalStorageKey('isOnBreak'));
     const storedAccumulated = localStorage.getItem(getLocalStorageKey('breakAccumulatedMs'));
@@ -87,7 +93,11 @@ export function AttendanceWidget() {
     if (storedBreakStart) {
       breakStartRef.current = parseInt(storedBreakStart, 10);
     }
-  }, []);
+
+    return () => {
+      ignore = true;
+    };
+  }, [fetchStatus]);
 
   // Active stopwatch tick when clocked in
   useEffect(() => {
@@ -99,7 +109,7 @@ export function AttendanceWidget() {
     const clockInTime = new Date(data.attendanceToday.clockIn).getTime();
 
     const interval = setInterval(() => {
-      let activeMs = Date.now() - clockInTime;
+      const activeMs = Date.now() - clockInTime;
       let totalBreakMs = breakAccumulatedMs;
 
       // Add current active break duration if on break

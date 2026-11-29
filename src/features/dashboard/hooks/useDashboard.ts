@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export interface DashboardData {
   metrics: {
@@ -49,7 +49,7 @@ export function useDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  async function loadDashboardData() {
+  const loadDashboardData = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/dashboard');
       if (res.ok) {
@@ -79,11 +79,20 @@ export function useDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadDashboardData();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadDashboardData();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadDashboardData]);
 
   const handleRefresh = () => {
     setRefreshing(true);

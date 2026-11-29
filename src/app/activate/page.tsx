@@ -6,6 +6,15 @@ import Link from 'next/link';
 import { Lock, CheckCircle2, AlertCircle, Loader2, ArrowRight, UserCheck, KeyRound } from 'lucide-react';
 import { FactoryOSLogo } from '@/components/factoryos-logo';
 
+interface InvitationData {
+  employeeName: string;
+  employeeCode: string;
+  designation: string;
+  department: string;
+  email: string;
+  role: string;
+}
+
 function ActivateContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -14,7 +23,7 @@ function ActivateContent() {
   const [inputToken, setInputToken] = useState(tokenFromUrl);
   const [activeToken, setActiveToken] = useState(tokenFromUrl);
   const [loading, setLoading] = useState(false);
-  const [invitationInfo, setInvitationInfo] = useState<any>(null);
+  const [invitationInfo, setInvitationInfo] = useState<InvitationData | null>(null);
   const [error, setError] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -23,8 +32,6 @@ function ActivateContent() {
 
   useEffect(() => {
     if (tokenFromUrl) {
-      setInputToken(tokenFromUrl);
-      setActiveToken(tokenFromUrl);
       verifyToken(tokenFromUrl);
     }
   }, [tokenFromUrl]);

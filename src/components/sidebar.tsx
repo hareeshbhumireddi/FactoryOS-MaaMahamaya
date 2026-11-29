@@ -27,6 +27,8 @@ import {
   Home,
   CheckSquare,
   FileText,
+  GitBranch,
+  ShieldCheck,
 } from 'lucide-react';
 import { FactoryOSLogo } from '@/components/factoryos-logo';
 
@@ -95,6 +97,8 @@ export default function Sidebar() {
     navItems = [
       { name: 'Supervisor Desk', href: '/app/supervisor', icon: Layers },
       { name: 'Production', href: '/app/production', icon: ClipboardList },
+      { name: 'Batch Traceability', href: '/app/traceability', icon: GitBranch },
+      { name: 'Quality (QMS)', href: '/app/quality', icon: CheckCircle2 },
       { name: 'Machines & Breakdowns', href: '/app/machines', icon: Cpu },
       { name: 'Inventory & Stock', href: '/app/inventory', icon: Archive },
       { name: 'Team Shift Log', href: '/app/supervisor#attendance', icon: Clock },
@@ -104,6 +108,9 @@ export default function Sidebar() {
     navItems = [
       { name: 'Manager Desk', href: '/app/manager', icon: Briefcase },
       { name: 'Approvals Queue', href: '/app/manager#approvals', icon: CheckCircle2 },
+      { name: 'Procurement (SRM)', href: '/app/procurement', icon: ShoppingCart },
+      { name: 'Batch Traceability', href: '/app/traceability', icon: GitBranch },
+      { name: 'Quality (QMS)', href: '/app/quality', icon: ShieldCheck },
       { name: 'Production Plan', href: '/app/production', icon: ClipboardList },
       { name: 'Department Team', href: '/app/manager#team', icon: Users },
       { name: 'Attendance History', href: '/app/manager#attendance', icon: Clock },
@@ -126,6 +133,10 @@ export default function Sidebar() {
     // Super Admin / Company Admin / Owner
     navItems = [
       { name: 'Executive Dashboard', href: '/app/dashboard', icon: LayoutDashboard },
+      { name: 'Operational Intelligence', href: '/app/intelligence', icon: BarChart3 },
+      { name: 'Procurement (SRM)', href: '/app/procurement', icon: ShoppingCart },
+      { name: 'Batch Traceability', href: '/app/traceability', icon: GitBranch },
+      { name: 'Quality (QMS)', href: '/app/quality', icon: ShieldCheck },
       { name: 'Products & Catalogue', href: '/app/products', icon: Package },
       { name: 'Inventory & Materials', href: '/app/inventory', icon: Archive },
       { name: 'Production & BOM', href: '/app/production', icon: ClipboardList },

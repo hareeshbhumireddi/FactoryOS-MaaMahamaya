@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export interface Customer {
   id: string;
@@ -83,7 +83,7 @@ export function useFinance() {
     bankDetails: string;
   } | null>(null);
 
-  async function loadFinance() {
+  const loadFinance = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/finance');
       if (res.ok) {
@@ -101,13 +101,13 @@ export function useFinance() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  async function loadSelectors() {
+  const loadSelectors = useCallback(async () => {
     // Loaded dynamically via loadFinance
-  }
+  }, []);
 
-  async function loadLayoutSettings() {
+  const loadLayoutSettings = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/settings');
       if (res.ok) {
@@ -125,13 +125,22 @@ export function useFinance() {
     } catch (e) {
       console.error('Error loading settings', e);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadFinance();
-    loadSelectors();
-    loadLayoutSettings();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadFinance();
+        await loadSelectors();
+        await loadLayoutSettings();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadFinance, loadSelectors, loadLayoutSettings]);
 
   const handlePrintInvoice = (inv: Invoice) => {
     const printWindow = window.open('', '_blank');

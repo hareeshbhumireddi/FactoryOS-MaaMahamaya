@@ -216,7 +216,16 @@ export default function EmployeesPage() {
   }, []);
 
   useEffect(() => {
-    loadEmployees();
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadEmployees();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
   }, [loadEmployees]);
 
   const openEmployeeDrawer = async (emp: Employee) => {

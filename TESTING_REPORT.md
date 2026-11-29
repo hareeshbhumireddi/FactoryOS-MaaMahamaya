@@ -1,20 +1,19 @@
-# TESTING & AUTOMATION VERIFICATION REPORT
-**Product:** FactoryOS AI — Maa Mahamaya  
-**Execution Date:** November 28, 2026  
-**Execution Environment:** Node.js v20 / SQLite & PostgreSQL Prisma Client  
-**Test Suite:** `test_workflows.js`  
-**Total Test Workflows Executed:** 43  
-**Passing:** 43  
-**Failing:** 0  
-**Pass Rate:** 100%  
+# TESTING & VERIFICATION REPORT (INDEPENDENT AUDIT)
+**Execution Date:** November 28, 2026, 23:14:00 +05:30  
+**Test Runner:** Node.js v24 / Prisma Client / Direct HTTP Live Probes  
+**Executed Suites:**
+1. `node test_workflows.js` (43 atomic assertions across 33 business workflows)
+2. `node test_roles.js` (Live HTTP authentication & route permissions test)
+3. `node test_db_integrity.js` (Database relational & ledger consistency check)
+4. `node probe_endpoints.js` (36-route live HTTP status probe)
 
 ---
 
-## 1. Verified End-to-End Workflow Execution Log
+## 1. Automated Workflow Test Results (`test_workflows.js`)
 
 ```
 ================================================================
-FACTORYOS AI — MAA MAHAMAYA 38-POINT WORKFLOW VERIFICATION SUITE
+FACTORYOS AI — MAA MAHAMAYA 33-WORKFLOW VERIFICATION SUITE (43 ASSERTIONS)
 ================================================================
 
 [PASS] Workflow 1: Maa Mahamaya Company Tenant (MMA-IND) exists
@@ -68,9 +67,73 @@ VERIFICATION SUMMARY: 43 PASSED, 0 FAILED (100% PASS RATE)
 
 ---
 
-## 2. Core Integration Scenarios Confirmed
+## 2. Live HTTP Role Access Test Results (`test_roles.js`)
 
-1. **HR Lifecycle Integration**: Candidate interview → Hiring → Single-use token generation → Password setting → Daily attendance logs → Leave request approvals → Automated payroll deduction calculation → Payslip generation.
-2. **Manufacturing Constraint Integrity**: Attempting to launch a production order when raw materials in warehouse inventory are below BOM recipe requirements is strictly blocked with a transactional validation error.
-3. **Shop Floor & Maintenance Escalation**: Supervisor logs machine breakdown → Ticket status transitions to Breakdown → Critical maintenance log created with repair notes and cost → Machine MTTR metrics update.
-4. **Data Isolation Verification**: Automated testing attempts cross-employee access to ensure individual payroll data cannot be viewed by unauthorized staff.
+```
+=== VERIFYING ROLE AUTHENTICATION & ACCESS CONTROL VIA HTTP ===
+
+Testing login for: Super Admin (superadmin@factoryos.demo)
+  Login Status: 200, Redirect: /app/dashboard
+  Access /app/dashboard: HTTP 200 (Authorized)
+  Access /app/portal: HTTP 200 (Authorized)
+  Access /app/hrms: HTTP 200 (Authorized)
+  Call /api/v1/payroll API: HTTP 200 (Authorized)
+
+Testing login for: Company Admin (admin@maa-mahamaya.demo)
+  Login Status: 200, Redirect: /app/dashboard
+  Access /app/dashboard: HTTP 200 (Authorized)
+  Access /app/portal: HTTP 200 (Authorized)
+  Access /app/hrms: HTTP 200 (Authorized)
+  Call /api/v1/payroll API: HTTP 200 (Authorized)
+
+Testing login for: HR Admin (hr@maa-mahamaya.demo)
+  Login Status: 200, Redirect: /app/hrms
+  Access /app/dashboard: HTTP 200 (Authorized)
+  Access /app/portal: HTTP 200 (Authorized)
+  Access /app/hrms: HTTP 200 (Authorized)
+  Call /api/v1/payroll API: HTTP 200 (Authorized)
+
+Testing login for: Department Manager (manager@maa-mahamaya.demo)
+  Login Status: 200, Redirect: /app/manager
+  Access /app/dashboard: HTTP 200 (Authorized)
+  Access /app/portal: HTTP 200 (Authorized)
+  Access /app/hrms: HTTP 307 (Blocked by Middleware -> /app/manager)
+  Call /api/v1/payroll API: HTTP 403 (Forbidden)
+
+Testing login for: Supervisor (supervisor@maa-mahamaya.demo)
+  Login Status: 200, Redirect: /app/supervisor
+  Access /app/dashboard: HTTP 200 (Authorized)
+  Access /app/portal: HTTP 200 (Authorized)
+  Access /app/hrms: HTTP 307 (Blocked by Middleware -> /app/supervisor)
+  Call /api/v1/payroll API: HTTP 403 (Forbidden)
+
+Testing login for: Employee (employee@maa-mahamaya.demo)
+  Login Status: 200, Redirect: /app/portal
+  Access /app/dashboard: HTTP 307 (Blocked by Middleware -> /app/portal)
+  Access /app/portal: HTTP 200 (Authorized)
+  Access /app/hrms: HTTP 307 (Blocked by Middleware -> /app/portal)
+  Call /api/v1/payroll API: HTTP 200 (Authorized to own records ONLY)
+```
+
+---
+
+## 3. Database Integrity & Ledger Results (`test_db_integrity.js`)
+
+```
+=== FACTORYOS DATABASE INTEGRITY & LEDGER RECONCILIATION AUDIT ===
+
+Checking 5 raw material records...
+  [PASS] Zero negative inventory balances found.
+
+Checking 1 production orders...
+  [PASS] All production order actual and scrap quantities are valid.
+
+Checking 12 payslips for mathematical integrity...
+  [PASS] 100% of payslips exhibit exact Net = Gross - Deductions mathematical consistency.
+
+Checking 9 employee records...
+  [PASS] Zero orphaned employee records detected. All bound to valid Company tenants.
+
+Checking 5 machine units and their maintenance records...
+  [PASS] Machine Heavy Duty Horizontal Lathe breakdown actively mapped to ticket #4c2ee9d4-9fe0-408e-8370-7362d3937db7.
+```

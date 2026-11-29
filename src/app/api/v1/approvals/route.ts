@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { Prisma } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,10 +14,10 @@ export async function GET(req: NextRequest) {
     const type = searchParams.get('type');
     const status = searchParams.get('status') || 'Pending';
 
-    const whereClause: any = {
+    const whereClause: Prisma.ApprovalRequestWhereInput = {
       companyId: session.companyId,
-      ...(type && { type }),
-      ...(status !== 'all' && { status }),
+      ...(type ? { type } : {}),
+      ...(status !== 'all' ? { status } : {}),
     };
 
     const approvals = await db.approvalRequest.findMany({

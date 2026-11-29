@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export interface Product {
   id: string;
@@ -29,7 +29,7 @@ export function useProducts() {
   const [unit, setUnit] = useState('pcs');
   const [type, setType] = useState('Finished');
 
-  async function loadProducts() {
+  const loadProducts = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/products');
       if (res.ok) {
@@ -41,11 +41,20 @@ export function useProducts() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadProducts();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadProducts();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadProducts]);
 
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();

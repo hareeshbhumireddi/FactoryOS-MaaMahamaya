@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 export interface Warehouse {
   id: string;
@@ -60,7 +60,7 @@ export function useInventory() {
   // Catalog selectors
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
 
-  async function loadInventory() {
+  const loadInventory = useCallback(async () => {
     try {
       const res = await fetch('/api/v1/inventory');
       if (res.ok) {
@@ -76,9 +76,9 @@ export function useInventory() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
-  async function loadSelectors() {
+  const loadSelectors = useCallback(async () => {
     try {
       const [prodsRes, matsRes] = await Promise.all([
         fetch('/api/v1/products'),
@@ -97,12 +97,21 @@ export function useInventory() {
     } catch (e) {
       console.error(e);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadInventory();
-    loadSelectors();
-  }, []);
+    let ignore = false;
+    async function init() {
+      if (!ignore) {
+        await loadInventory();
+        await loadSelectors();
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, [loadInventory, loadSelectors]);
 
   const handleAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();

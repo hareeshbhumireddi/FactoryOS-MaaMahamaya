@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { hasPermission, canAccessSalary } from '@/lib/permissions';
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
   try {
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status');
 
     // If regular Employee, they only see themselves or limited team list
-    const whereClause: any = {
+    const whereClause: Prisma.EmployeeWhereInput = {
       companyId: session.companyId,
       deletedAt: null,
     };

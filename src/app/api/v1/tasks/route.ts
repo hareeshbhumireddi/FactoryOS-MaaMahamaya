@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { Prisma } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const assignedToMe = searchParams.get('assignedToMe') === 'true';
 
-    const whereClause: any = {
+    const whereClause: Prisma.TaskWhereInput = {
       companyId: session.companyId,
       deletedAt: null,
     };

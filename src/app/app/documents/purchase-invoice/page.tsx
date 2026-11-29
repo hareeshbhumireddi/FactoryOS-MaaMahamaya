@@ -120,7 +120,7 @@ export default function PurchaseInvoiceAIPage() {
           <div className="space-y-2">
             <h2 className="text-lg font-bold text-foreground">Invoice Posted Successfully</h2>
             <p className="text-muted-foreground leading-normal px-4">
-              Purchase invoice <span className="font-mono text-foreground font-semibold">"{successData.invoiceNumber}"</span> has been approved and logged. {successData.itemsProcessed} materials have been cataloged and received.
+              Purchase invoice <span className="font-mono text-foreground font-semibold">&quot;{successData.invoiceNumber}&quot;</span> has been approved and logged. {successData.itemsProcessed} materials have been cataloged and received.
             </p>
           </div>
 

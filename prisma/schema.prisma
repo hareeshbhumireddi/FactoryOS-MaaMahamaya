@@ -27,52 +27,63 @@ model Company {
   deletedAt     DateTime?
 
   // Relations
-  users                 User[]
-  departments           Department[]
-  designations          Designation[]
-  shifts                Shift[]
-  employees             Employee[]
-  categories            Category[]
-  products              Product[]
-  rawMaterials          RawMaterial[]
-  warehouses            Warehouse[]
-  inventoryItems        InventoryItem[]
-  stockMovements        StockMovement[]
-  productionOrders      ProductionOrder[]
-  boms                  BillOfMaterials[]
-  machines              Machine[]
-  maintenanceLogs       MaintenanceLog[]
-  customers             Customer[]
-  suppliers             Supplier[]
-  purchaseRequests      PurchaseRequest[]
-  purchaseOrders        PurchaseOrder[]
-  salesOrders           SalesOrder[]
-  invoices              Invoice[]
-  payments              Payment[]
-  expenses              Expense[]
-  auditLogs             AuditLog[]
-  aiConversations       AIConversation[]
-  notifications         Notification[]
-  settings              Settings[]
-  purchaseInvoices      PurchaseInvoice[]
-  goodsReceipts         GoodsReceipt[]
-  invoiceAIAliases      InvoiceAIAlias[]
-  jobOpenings           JobOpening[]
-  candidates            Candidate[]
-  candidateDocuments    CandidateDocument[]
-  interviews            Interview[]
-  leaveTypes            LeaveType[]
-  leaveBalances         LeaveBalance[]
-  leaveRequests         LeaveRequest[]
-  attendanceCorrections AttendanceCorrection[]
-  payrollPeriods        PayrollPeriod[]
-  payslips              Payslip[]
-  tasks                 Task[]
-  approvals             ApprovalRequest[]
-  safetyIncidents       SafetyIncident[]
-  invitations           Invitation[]
-  announcements         Announcement[]
-  passwordResetTokens   PasswordResetToken[]
+  users                   User[]
+  departments             Department[]
+  designations            Designation[]
+  shifts                  Shift[]
+  employees               Employee[]
+  categories              Category[]
+  products                Product[]
+  rawMaterials            RawMaterial[]
+  warehouses              Warehouse[]
+  inventoryItems          InventoryItem[]
+  stockMovements          StockMovement[]
+  productionOrders        ProductionOrder[]
+  boms                    BillOfMaterials[]
+  machines                Machine[]
+  maintenanceLogs         MaintenanceLog[]
+  customers               Customer[]
+  suppliers               Supplier[]
+  purchaseRequests        PurchaseRequest[]
+  purchaseOrders          PurchaseOrder[]
+  salesOrders             SalesOrder[]
+  invoices                Invoice[]
+  payments                Payment[]
+  expenses                Expense[]
+  auditLogs               AuditLog[]
+  aiConversations         AIConversation[]
+  notifications           Notification[]
+  settings                Settings[]
+  purchaseInvoices        PurchaseInvoice[]
+  goodsReceipts           GoodsReceipt[]
+  invoiceAIAliases        InvoiceAIAlias[]
+  jobOpenings             JobOpening[]
+  candidates              Candidate[]
+  candidateDocuments      CandidateDocument[]
+  interviews              Interview[]
+  leaveTypes              LeaveType[]
+  leaveBalances           LeaveBalance[]
+  leaveRequests           LeaveRequest[]
+  attendanceCorrections   AttendanceCorrection[]
+  payrollPeriods          PayrollPeriod[]
+  payslips                Payslip[]
+  tasks                   Task[]
+  approvals               ApprovalRequest[]
+  safetyIncidents         SafetyIncident[]
+  invitations             Invitation[]
+  announcements           Announcement[]
+  passwordResetTokens     PasswordResetToken[]
+  materialBatches         MaterialBatch[]
+  goodsReceiptNotes       GoodsReceiptNote[]
+  finishedGoodsBatches    FinishedGoodsBatch[]
+  batchRecalls            BatchRecall[]
+  qualityInspections      QualityInspection[]
+  nonConformanceReports   NonConformanceReport[]
+  supplierQuotations      SupplierQuotation[]
+  procurementRequisitions ProcurementRequisition[]
+  supplierEvaluations     SupplierEvaluation[]
+  inventoryReservations   InventoryReservation[]
+  operationalAlerts       OperationalAlert[]
 }
 
 model User {
@@ -459,23 +470,23 @@ model Candidate {
   deletedAt          DateTime?
 
   // Relations
-  company    Company     @relation(fields: [companyId], references: [id])
-  jobOpening JobOpening? @relation(fields: [jobOpeningId], references: [id])
+  company    Company             @relation(fields: [companyId], references: [id])
+  jobOpening JobOpening?         @relation(fields: [jobOpeningId], references: [id])
   interviews Interview[]
-  documents           CandidateDocument[]
+  documents  CandidateDocument[]
 }
 
 model CandidateDocument {
-  id            String   @id @default(uuid())
-  companyId     String
-  candidateId   String
-  uploadedById  String
-  originalName  String
-  storageKey    String   @unique
-  documentType  String
-  mimeType      String   @default("application/pdf")
-  sizeBytes     Int
-  createdAt     DateTime @default(now())
+  id           String   @id @default(uuid())
+  companyId    String
+  candidateId  String
+  uploadedById String
+  originalName String
+  storageKey   String   @unique
+  documentType String
+  mimeType     String   @default("application/pdf")
+  sizeBytes    Int
+  createdAt    DateTime @default(now())
 
   company   Company   @relation(fields: [companyId], references: [id])
   candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
@@ -552,6 +563,7 @@ model Product {
   salesOrderItems      SalesOrderItem[]
   purchaseInvoiceItems PurchaseInvoiceItem[]
   invoiceAIAliases     InvoiceAIAlias[]
+  finishedGoodsBatches FinishedGoodsBatch[]
 }
 
 model RawMaterial {
@@ -571,14 +583,17 @@ model RawMaterial {
   deletedAt    DateTime?
 
   // Relations
-  company              Company               @relation(fields: [companyId], references: [id])
-  category             Category?             @relation(fields: [categoryId], references: [id])
-  bomItems             BOMItem[]
-  inventoryItems       InventoryItem[]
-  purchaseOrderItems   PurchaseOrderItem[]
-  purchaseInvoiceItems PurchaseInvoiceItem[]
-  invoiceAIAliases     InvoiceAIAlias[]
-  purchaseRequestItems PurchaseRequestItem[]
+  company                 Company                  @relation(fields: [companyId], references: [id])
+  category                Category?                @relation(fields: [categoryId], references: [id])
+  bomItems                BOMItem[]
+  inventoryItems          InventoryItem[]
+  purchaseOrderItems      PurchaseOrderItem[]
+  purchaseInvoiceItems    PurchaseInvoiceItem[]
+  invoiceAIAliases        InvoiceAIAlias[]
+  purchaseRequestItems    PurchaseRequestItem[]
+  materialBatches         MaterialBatch[]
+  procurementRequisitions ProcurementRequisition[]
+  inventoryReservations   InventoryReservation[]
 }
 
 model Warehouse {
@@ -696,11 +711,14 @@ model ProductionOrder {
   deletedAt        DateTime?
 
   // Relations
-  company    Company         @relation(fields: [companyId], references: [id])
-  product    Product         @relation(fields: [productId], references: [id])
-  bom        BillOfMaterials @relation(fields: [bomId], references: [id])
-  machine    Machine?        @relation(fields: [machineId], references: [id])
-  supervisor Employee?       @relation(fields: [supervisorId], references: [id])
+  company               Company                @relation(fields: [companyId], references: [id])
+  product               Product                @relation(fields: [productId], references: [id])
+  bom                   BillOfMaterials        @relation(fields: [bomId], references: [id])
+  machine               Machine?               @relation(fields: [machineId], references: [id])
+  supervisor            Employee?              @relation(fields: [supervisorId], references: [id])
+  batchConsumptions     BatchConsumption[]
+  finishedGoodsBatches  FinishedGoodsBatch[]
+  inventoryReservations InventoryReservation[]
 }
 
 model Machine {
@@ -793,9 +811,13 @@ model Supplier {
   deletedAt   DateTime?
 
   // Relations
-  company          Company           @relation(fields: [companyId], references: [id])
-  purchaseOrders   PurchaseOrder[]
-  purchaseInvoices PurchaseInvoice[]
+  company             Company              @relation(fields: [companyId], references: [id])
+  purchaseOrders      PurchaseOrder[]
+  purchaseInvoices    PurchaseInvoice[]
+  materialBatches     MaterialBatch[]
+  goodsReceiptNotes   GoodsReceiptNote[]
+  supplierQuotations  SupplierQuotation[]
+  supplierEvaluations SupplierEvaluation[]
 }
 
 model PurchaseRequest {
@@ -979,19 +1001,28 @@ model Task {
 }
 
 model ApprovalRequest {
-  id            String    @id @default(uuid())
-  companyId     String
-  type          String
-  referenceId   String?
-  title         String
-  description   String?
-  requestedById String
-  approverId    String?
-  status        String    @default("Pending")
-  decisionNotes String?
-  decisionDate  DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(uuid())
+  companyId       String
+  type            String
+  referenceId     String?
+  entityType      String?
+  entityId        String?
+  workflowType    String?
+  title           String
+  description     String?
+  amount          Float?
+  requestedById   String
+  approverId      String?
+  approverRole    String?
+  approverName    String?
+  status          String    @default("Pending")
+  priority        String    @default("Medium")
+  decisionNotes   String?
+  rejectionReason String?
+  decisionDate    DateTime?
+  deadlineAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   // Relations
   company   Company @relation(fields: [companyId], references: [id])
@@ -1218,4 +1249,292 @@ model InvoiceAIAlias {
   product     Product?     @relation(fields: [productId], references: [id])
 
   @@unique([companyId, supplierProductName])
+}
+
+// ==========================================
+// 1. ADVANCED BATCH & TRACEABILITY MODELS
+// ==========================================
+
+model MaterialBatch {
+  id                String    @id @default(uuid())
+  companyId         String
+  batchNumber       String    @unique
+  rawMaterialId     String
+  supplierId        String?
+  grnId             String?
+  receivedQty       Float
+  currentQty        Float
+  unit              String    @default("kg")
+  manufacturingDate DateTime?
+  expiryDate        DateTime?
+  receivedDate      DateTime  @default(now())
+  warehouseId       String?
+  storageLocation   String?
+  inspectionStatus  String    @default("Pending") // Pending, Approved, Rejected, Quarantined
+  status            String    @default("Received") // Received, Awaiting Inspection, Approved, Rejected, Quarantined, Consumed, Closed
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  company               Company                @relation(fields: [companyId], references: [id])
+  rawMaterial           RawMaterial            @relation(fields: [rawMaterialId], references: [id])
+  supplier              Supplier?              @relation(fields: [supplierId], references: [id])
+  grn                   GoodsReceiptNote?      @relation(fields: [grnId], references: [id])
+  consumptions          BatchConsumption[]
+  recalls               BatchRecall[]
+  inspections           QualityInspection[]
+  inventoryReservations InventoryReservation[]
+}
+
+model GoodsReceiptNote {
+  id              String   @id @default(uuid())
+  companyId       String
+  grnNumber       String   @unique
+  purchaseOrderId String?
+  supplierId      String?
+  receivedDate    DateTime @default(now())
+  receivedById    String?
+  vehicleNumber   String?
+  invoiceNumber   String?
+  status          String   @default("Completed") // PendingInspection, Completed, Discrepancy
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company     Company             @relation(fields: [companyId], references: [id])
+  supplier    Supplier?           @relation(fields: [supplierId], references: [id])
+  batches     MaterialBatch[]
+  inspections QualityInspection[]
+}
+
+model BatchConsumption {
+  id                String   @id @default(uuid())
+  materialBatchId   String
+  productionOrderId String
+  consumedQty       Float
+  unit              String   @default("kg")
+  consumedAt        DateTime @default(now())
+  notes             String?
+
+  materialBatch   MaterialBatch   @relation(fields: [materialBatchId], references: [id])
+  productionOrder ProductionOrder @relation(fields: [productionOrderId], references: [id])
+}
+
+model FinishedGoodsBatch {
+  id                String   @id @default(uuid())
+  companyId         String
+  batchNumber       String   @unique
+  productId         String
+  productionOrderId String?
+  manufacturedQty   Float
+  acceptedQty       Float
+  rejectedQty       Float    @default(0)
+  unit              String   @default("pcs")
+  productionDate    DateTime @default(now())
+  qualityStatus     String   @default("Approved") // Pending, Approved, Rejected
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company         Company             @relation(fields: [companyId], references: [id])
+  product         Product             @relation(fields: [productId], references: [id])
+  productionOrder ProductionOrder?    @relation(fields: [productionOrderId], references: [id])
+  inspections     QualityInspection[]
+}
+
+model BatchRecall {
+  id               String    @id @default(uuid())
+  companyId        String
+  recallCode       String    @unique
+  materialBatchId  String?
+  severity         String    @default("High") // Low, Medium, High, Critical
+  reason           String
+  affectedUnits    Float     @default(0)
+  status           String    @default("Open") // Open, UnderInvestigation, ActionAssigned, Verification, Closed
+  assignedTo       String?
+  correctiveAction String?
+  closedAt         DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id])
+  materialBatch MaterialBatch? @relation(fields: [materialBatchId], references: [id])
+}
+
+// ==========================================
+// 2. QUALITY MANAGEMENT SYSTEM (QMS) MODELS
+// ==========================================
+
+model QualityInspection {
+  id                   String   @id @default(uuid())
+  companyId            String
+  inspectionNumber     String   @unique
+  inspectionType       String // Incoming, InProcess, Final
+  materialBatchId      String?
+  finishedGoodsBatchId String?
+  grnId                String?
+  inspectorId          String?
+  inspectorName        String?
+  outcome              String   @default("Passed") // Pending, Passed, Failed, ConditionalApproval, ReinspectionRequired
+  sampleSize           Float?
+  acceptedQty          Float?
+  rejectedQty          Float?
+  defectCategory       String?
+  parametersJson       String? // JSON string storing parameters array: [{ name, expected, actual, pass }]
+  observations         String?
+  inspectedAt          DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  company            Company                @relation(fields: [companyId], references: [id])
+  materialBatch      MaterialBatch?         @relation(fields: [materialBatchId], references: [id])
+  finishedGoodsBatch FinishedGoodsBatch?    @relation(fields: [finishedGoodsBatchId], references: [id])
+  grn                GoodsReceiptNote?      @relation(fields: [grnId], references: [id])
+  ncrs               NonConformanceReport[]
+}
+
+model NonConformanceReport {
+  id                String    @id @default(uuid())
+  companyId         String
+  ncrNumber         String    @unique
+  inspectionId      String?
+  title             String
+  description       String
+  defectCategory    String    @default("Dimensional") // Dimensional, Chemical, Surface, Structural, Packaging
+  severity          String    @default("Major") // Minor, Major, Critical
+  status            String    @default("Open") // Open, UnderInvestigation, ActionAssigned, Verification, Closed
+  rootCause         String?
+  containmentAction String?
+  correctiveAction  String?
+  preventiveAction  String?
+  assignedTo        String?
+  detectedDate      DateTime  @default(now())
+  closedAt          DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id])
+  inspection QualityInspection? @relation(fields: [inspectionId], references: [id])
+}
+
+// ==========================================
+// 3. PROCUREMENT & REQUISITIONS MODELS
+// ==========================================
+
+model ProcurementRequisition {
+  id              String    @id @default(uuid())
+  companyId       String
+  requisitionNo   String    @unique
+  department      String    @default("Production")
+  requestedBy     String
+  rawMaterialId   String
+  requiredQty     Float
+  unit            String    @default("kg")
+  requiredDate    DateTime
+  priority        String    @default("Medium") // Low, Medium, High, Urgent
+  reason          String?
+  status          String    @default("Draft") // Draft, Submitted, Approved, Rejected, PO_Created
+  approvedBy      String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company     Company             @relation(fields: [companyId], references: [id])
+  rawMaterial RawMaterial         @relation(fields: [rawMaterialId], references: [id])
+  quotations  SupplierQuotation[]
+}
+
+model SupplierQuotation {
+  id              String   @id @default(uuid())
+  companyId       String
+  quotationNo     String   @unique
+  requisitionId   String?
+  supplierId      String
+  quotedQty       Float
+  unitPrice       Float
+  taxAmount       Float    @default(0)
+  deliveryCharges Float    @default(0)
+  totalAmount     Float
+  validUntil      DateTime
+  deliveryDays    Int      @default(7)
+  paymentTerms    String?  @default("Net 30 Days")
+  status          String   @default("Received") // Received, UnderReview, Selected, Rejected
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company     Company                 @relation(fields: [companyId], references: [id])
+  supplier    Supplier                @relation(fields: [supplierId], references: [id])
+  requisition ProcurementRequisition? @relation(fields: [requisitionId], references: [id])
+}
+
+// ==========================================
+// 4. OPERATIONAL INTELLIGENCE & ENTERPRISE EXCELLENCE
+// ==========================================
+
+model SupplierEvaluation {
+  id                   String   @id @default(uuid())
+  companyId            String
+  supplierId           String
+  evaluationDate       DateTime @default(now())
+  evaluatedById        String?
+  evaluatorName        String?
+  qualityRating        Float    @default(5.0) // 1 to 5
+  deliveryRating       Float    @default(5.0) // 1 to 5
+  commercialRating     Float    @default(5.0) // 1 to 5
+  responsivenessRating Float    @default(5.0) // 1 to 5
+  overallScore         Float    @default(100.0) // 0 to 100
+  auditNotes           String?
+  status               String   @default("Approved") // Approved, UnderWatch, Probation, Blacklisted
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  company  Company  @relation(fields: [companyId], references: [id])
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+}
+
+model InventoryReservation {
+  id                String    @id @default(uuid())
+  companyId         String
+  reservationNumber String    @unique
+  productionOrderId String
+  rawMaterialId     String
+  materialBatchId   String?
+  quantityReserved  Float
+  unit              String    @default("kg")
+  status            String    @default("RESERVED") // RESERVED, CONSUMED, RELEASED, CANCELLED
+  reservedAt        DateTime  @default(now())
+  releasedAt        DateTime?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  company         Company         @relation(fields: [companyId], references: [id])
+  productionOrder ProductionOrder @relation(fields: [productionOrderId], references: [id])
+  rawMaterial     RawMaterial     @relation(fields: [rawMaterialId], references: [id])
+  materialBatch   MaterialBatch?  @relation(fields: [materialBatchId], references: [id])
+}
+
+model OperationalAlert {
+  id             String    @id @default(uuid())
+  companyId      String
+  alertNumber    String    @unique
+  category       String // STOCK_SHORTAGE, BATCH_EXPIRY, PO_DELAY, QUALITY_FAIL, OPEN_NCR, OVERDUE_CAPA, MACHINE_DOWNTIME, PENDING_APPROVAL, BATCH_RECALL
+  severity       String    @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
+  title          String
+  description    String
+  entityType     String?
+  entityId       String?
+  assignedRole   String?   @default("Supervisor")
+  isRead         Boolean   @default(false)
+  status         String    @default("ACTIVE") // ACTIVE, INVESTIGATING, RESOLVED, DISMISSED
+  resolvedAt     DateTime?
+  resolvedById   String?
+  resolutionNote String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
 }

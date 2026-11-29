@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
-import { canAccessSalary } from '@/lib/permissions';
+import { Prisma } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
   try {
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const whereClause: any = {
+    const whereClause: Prisma.PayslipWhereInput = {
       companyId: session.companyId,
     };
     if (targetEmployeeId) whereClause.employeeId = targetEmployeeId;

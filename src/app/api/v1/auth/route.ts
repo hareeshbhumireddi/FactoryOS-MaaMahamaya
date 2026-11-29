@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { comparePasswords, createSessionToken, setSessionCookie, clearSessionCookie, getSession } from '@/lib/auth';
 import { getHomeRouteForRole } from '@/lib/permissions';
-import crypto from 'crypto';
 
 // GET /api/v1/auth - Fetch active user session information
 export async function GET(req: NextRequest) {

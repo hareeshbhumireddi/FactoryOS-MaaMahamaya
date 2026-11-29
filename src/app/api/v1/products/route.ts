@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { Prisma } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
   try {
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
       companyId = company.id;
     }
 
-    const whereClause: any = {
+    const whereClause: Prisma.ProductWhereInput = {
       companyId,
       deletedAt: null,
     };
