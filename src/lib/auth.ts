@@ -1,6 +1,9 @@
 import * as jose from 'jose';
 import bcrypt from 'bcryptjs';
 import { NextRequest, NextResponse } from 'next/server';
+import { normalizeRole } from './permissions';
+
+export { normalizeRole };
 
 const secret = process.env.JWT_SECRET;
 if (!secret && process.env.NODE_ENV === 'production') {
@@ -55,30 +58,12 @@ export async function getSession(req: NextRequest): Promise<UserSession | null> 
   return verifySessionToken(token);
 }
 
-// Role checking helper
+// Role checking helper (normalizes legacy aliases to canonical FactoryOS roles)
 export function checkRole(userRole: string, allowedRoles: string[]): boolean {
-  if (userRole === 'Super Admin' || userRole === 'Owner') return true;
-  return allowedRoles.includes(userRole);
-}
-
-// Normalized role identifier
-export function normalizeRole(role: string): string {
-  switch (role) {
-    case 'Owner':
-    case 'Admin':
-      return 'Company Admin';
-    case 'Manager':
-      return 'Department Manager';
-    case 'HR':
-      return 'HR Admin';
-    case 'Production':
-      return 'Supervisor';
-    case 'Worker':
-    case 'Viewer':
-      return 'Employee';
-    default:
-      return role;
-  }
+  const normalizedUser = normalizeRole(userRole);
+  if (userRole === 'Super Admin' || userRole === 'Owner' || normalizedUser === 'Super Admin') return true;
+  const normalizedAllowed = allowedRoles.map((r) => normalizeRole(r));
+  return normalizedAllowed.includes(normalizedUser) || allowedRoles.includes(userRole);
 }
 
 // Set session cookie

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Briefcase,
   Users,
@@ -15,7 +16,9 @@ import {
   ChevronRight,
   TrendingUp,
   XCircle,
+  ExternalLink,
 } from 'lucide-react';
+import { AttendanceCorrectionPanel } from '@/components/hrms/AttendanceCorrectionPanel';
 
 export default function ManagerDeskPage() {
   const [activeTab, setActiveTab] = useState<'approvals' | 'tasks' | 'team' | 'production' | 'attendance'>('approvals');
@@ -23,6 +26,9 @@ export default function ManagerDeskPage() {
   const [attendanceMonth, setAttendanceMonth] = useState(String(new Date().getMonth() + 1));
   const [attendanceYear, setAttendanceYear] = useState(String(new Date().getFullYear()));
   const [attendanceHistory, setAttendanceHistory] = useState<any[]>([]);
+  const [deptCorrections, setDeptCorrections] = useState<any[]>([]);
+  const [deptAuditLogs, setDeptAuditLogs] = useState<any[]>([]);
+  const [currentEmployeeId, setCurrentEmployeeId] = useState<string | undefined>(undefined);
   const selectTab = (tab: typeof activeTab) => {
     setActiveTab(tab);
     window.dispatchEvent(new CustomEvent('factoryos:tab-change', { detail: tab }));
@@ -77,6 +83,13 @@ export default function ManagerDeskPage() {
   async function loadManagerData() {
     setLoading(true);
     try {
+      // 0. Current session employeeId for self-approval guard UI
+      const authRes = await fetch('/api/v1/auth');
+      if (authRes.ok) {
+        const authData = await authRes.json();
+        setCurrentEmployeeId(authData.user?.employeeId);
+      }
+
       // 1. Approvals
       const appRes = await fetch('/api/v1/approvals');
       if (appRes.ok) {
@@ -118,6 +131,8 @@ export default function ManagerDeskPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load attendance history.');
       setAttendanceHistory(Array.isArray(data.todayList) ? data.todayList : []);
+      setDeptCorrections(Array.isArray(data.corrections) ? data.corrections : []);
+      setDeptAuditLogs(Array.isArray(data.auditLogs) ? data.auditLogs : []);
     } catch (error) {
       setFeedback({
         type: 'error',
@@ -450,8 +465,10 @@ export default function ManagerDeskPage() {
                   <th className="py-3 px-4">Employee</th>
                   <th className="py-3 px-4">Code</th>
                   <th className="py-3 px-4">Designation</th>
+                  <th className="py-3 px-4">Joined & Service</th>
                   <th className="py-3 px-4">Shift</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Profile</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 text-slate-300">
@@ -459,12 +476,28 @@ export default function ManagerDeskPage() {
                   <tr key={tm.id} className="hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-semibold text-white">{tm.fullName}</td>
                     <td className="py-3 px-4 font-mono text-indigo-400">{tm.employeeCode}</td>
-                    <td className="py-3 px-4 text-slate-300">{tm.designation?.title || 'Staff'}</td>
+                    <td className="py-3 px-4 text-slate-300">{tm.designation?.title || tm.role || 'Staff'}</td>
+                    <td className="py-3 px-4">
+                      <div>{tm.joiningDateFormatted || '—'}</div>
+                      {tm.serviceDuration && (
+                        <div className="text-[10px] font-semibold text-emerald-400" title={tm.serviceDuration.label}>
+                          {tm.serviceDuration.shortLabel}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-3 px-4 text-slate-400">{tm.shift?.name || 'General Shift'}</td>
                     <td className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400">
                         {tm.status}
                       </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <Link
+                        href={`/app/employees/${tm.id}`}
+                        className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] font-semibold text-indigo-300 hover:bg-slate-800"
+                      >
+                        <ExternalLink className="h-3 w-3" /> Profile
+                      </Link>
                     </td>
                   </tr>
                 ))}
@@ -562,7 +595,18 @@ export default function ManagerDeskPage() {
                     <td className="px-4 py-3">{record.shift?.name || '—'}</td>
                     <td className="px-4 py-3">{record.clockIn ? new Date(record.clockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
                     <td className="px-4 py-3">{record.clockOut ? new Date(record.clockOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</td>
-                    <td className="px-4 py-3">{record.status}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                          record.status === 'Flagged' ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/10 text-emerald-400'
+                        }`}
+                      >
+                        {record.status} {record.verificationStatus ? `(${record.verificationStatus})` : ''}
+                      </span>
+                      {record.verificationReason && (
+                        <div className="text-[10px] text-slate-400 mt-0.5">{record.verificationReason}</div>
+                      )}
+                    </td>
                     <td className="px-4 py-3">{record.workingHours ?? '—'}</td>
                   </tr>
                 ))}
@@ -572,6 +616,14 @@ export default function ManagerDeskPage() {
               </tbody>
             </table>
           </div>
+
+          <AttendanceCorrectionPanel
+            corrections={deptCorrections}
+            auditLogs={deptAuditLogs}
+            canApproveCorrections={true}
+            currentEmployeeId={currentEmployeeId}
+            onRefresh={() => loadAttendanceHistory(attendanceMonth, attendanceYear)}
+          />
         </div>
       )}
 

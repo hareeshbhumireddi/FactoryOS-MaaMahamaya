@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { hasPermission } from '@/lib/permissions';
+import { sendTransactionalEmail } from '@/lib/email';
 import crypto from 'crypto';
 
 // GET /api/v1/auth/invitations - List all employee invitations
@@ -97,6 +98,13 @@ export async function POST(req: NextRequest) {
 
     // In local / demo mode, return the full direct activation URL
     const activationUrl = `/activate?token=${token}`;
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const emailResult = await sendTransactionalEmail({
+      to: email.toLowerCase().trim(),
+      subject: 'Activate Your FactoryOS Account',
+      text: `Hello ${employee.fullName}, activate your FactoryOS account (${role}) at ${appUrl}${activationUrl}`,
+      html: `<p>Hello <strong>${employee.fullName}</strong>,</p><p>Please activate your FactoryOS account (${role}) using <a href="${appUrl}${activationUrl}">this link</a>.</p>`,
+    });
 
     await db.auditLog.create({
       data: {
@@ -120,7 +128,11 @@ export async function POST(req: NextRequest) {
         status: invitation.status,
       },
       activationUrl,
-      message: 'Invitation generated successfully. In demonstration mode, use the provided activation link.',
+      emailSent: emailResult.sent,
+      emailConfigured: emailResult.configured,
+      message: emailResult.sent
+        ? 'Invitation generated and activation email dispatched.'
+        : 'Invitation generated. Email provider is not configured; share the activation link directly.',
     });
   } catch (error) {
     console.error('Create invitation error:', error);

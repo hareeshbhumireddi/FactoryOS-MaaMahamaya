@@ -7,6 +7,8 @@ interface AttendanceRecord {
   id: string;
   date: string;
   status: string;
+  verificationStatus?: string;
+  verificationReason?: string | null;
   clockIn: string | null;
   clockOut: string | null;
 }
@@ -44,8 +46,9 @@ export function AttendanceWidget() {
   const breakStartRef = useRef<number | null>(null);
   
   // Geolocation
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState<string>('idle'); // idle, fetching, success, error
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   // Local Storage keys
   const getLocalStorageKey = (key: string) => `factoryos_attendance_${key}`;
@@ -142,7 +145,7 @@ export function AttendanceWidget() {
   }, [data?.attendanceToday, isOnBreak, breakAccumulatedMs]);
 
   // Request browser geolocation
-  const requestLocation = (): Promise<{ lat: number; lng: number } | null> => {
+  const requestLocation = (): Promise<{ lat: number; lng: number; accuracy?: number } | null> => {
     return new Promise((resolve) => {
       if (!navigator.geolocation) {
         setLocationStatus('error');
@@ -156,52 +159,62 @@ export function AttendanceWidget() {
           const fetchedCoords = {
             lat: position.coords.latitude,
             lng: position.coords.longitude,
+            accuracy: position.coords.accuracy,
           };
           setCoords(fetchedCoords);
           setLocationStatus('success');
           resolve(fetchedCoords);
         },
         (error) => {
-          console.warn('Geolocation access denied or failed. Proceeding without location.', error);
+          console.warn('Geolocation access denied or failed. Proceeding with GPS unavailable signal.', error);
           setLocationStatus('error');
           resolve(null);
         },
-        { enableHighAccuracy: true, timeout: 5000 }
+        { enableHighAccuracy: true, timeout: 6000 }
       );
     });
   };
 
   const handleClockIn = async () => {
     setActionLoading(true);
-    // Request location
+    setStatusMessage(null);
     const location = await requestLocation();
-    
+
     try {
       const res = await fetch('/api/v1/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'clockIn',
-          coords: location,
+          latitude: location?.lat ?? null,
+          longitude: location?.lng ?? null,
+          accuracyMeters: location?.accuracy ?? null,
+          gpsUnavailable: !location,
+          clientTimestamp: new Date().toISOString(),
+          attendanceSource: 'Web',
         }),
       });
 
+      const payload = await res.json();
       if (res.ok) {
-        // Reset break state in local storage just in case
         localStorage.removeItem(getLocalStorageKey('isOnBreak'));
         localStorage.removeItem(getLocalStorageKey('breakAccumulatedMs'));
         localStorage.removeItem(getLocalStorageKey('breakStart'));
         setIsOnBreak(false);
         setBreakAccumulatedMs(0);
         breakStartRef.current = null;
+        if (payload.flagged && payload.message) {
+          setStatusMessage(payload.message);
+        } else if (payload.verificationReason) {
+          setStatusMessage(payload.verificationReason);
+        }
         await fetchStatus();
       } else {
-        const errData = await res.json();
-        alert(errData.error || 'Failed to clock in');
+        setStatusMessage(payload.error || 'Failed to clock in');
       }
     } catch (err) {
       console.error(err);
-      alert('Network error during check-in');
+      setStatusMessage('Network error during check-in');
     } finally {
       setActionLoading(false);
     }
@@ -209,7 +222,8 @@ export function AttendanceWidget() {
 
   const handleClockOut = async () => {
     setActionLoading(true);
-    // Request location for checkout audit
+    setStatusMessage(null);
+    // Request location for checkout geofence & accuracy audit (SEC-06)
     const location = coords || (await requestLocation());
 
     try {
@@ -218,26 +232,32 @@ export function AttendanceWidget() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'clockOut',
-          coords: location,
+          latitude: location?.lat ?? null,
+          longitude: location?.lng ?? null,
+          accuracyMeters: location?.accuracy ?? null,
+          gpsUnavailable: !location,
+          clientTimestamp: new Date().toISOString(),
         }),
       });
 
+      const payload = await res.json();
       if (res.ok) {
-        // Clear local break state
         localStorage.removeItem(getLocalStorageKey('isOnBreak'));
         localStorage.removeItem(getLocalStorageKey('breakAccumulatedMs'));
         localStorage.removeItem(getLocalStorageKey('breakStart'));
         setIsOnBreak(false);
         setBreakAccumulatedMs(0);
         breakStartRef.current = null;
+        if (payload.flagged) {
+          setStatusMessage('Check-out recorded as Flagged / Pending Review (location check failed).');
+        }
         await fetchStatus();
       } else {
-        const errData = await res.json();
-        alert(errData.error || 'Failed to clock out');
+        setStatusMessage(payload.error || 'Failed to clock out');
       }
     } catch (err) {
       console.error(err);
-      alert('Network error during check-out');
+      setStatusMessage('Network error during check-out');
     } finally {
       setActionLoading(false);
     }
@@ -378,7 +398,19 @@ export function AttendanceWidget() {
             <div className="text-[10px] text-muted-foreground mt-1">
               Started at {data.attendanceToday?.clockIn ? new Date(data.attendanceToday.clockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
             </div>
+            {data.attendanceToday?.verificationStatus && (
+              <div className="mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-bold bg-secondary border border-border">
+                <MapPin className="h-2.5 w-2.5" />
+                {data.attendanceToday.verificationStatus}
+              </div>
+            )}
           </div>
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[10.5px] text-amber-300 leading-snug">
+          {statusMessage}
         </div>
       )}
 

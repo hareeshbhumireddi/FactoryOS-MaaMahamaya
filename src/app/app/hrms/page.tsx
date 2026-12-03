@@ -1,6 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import LeaveDecisionModal, { LeaveDecisionMode, LeaveRequestSummary } from '@/components/hrms/LeaveDecisionModal';
+import Pagination from '@/components/hrms/Pagination';
+import {
+  ATSCandidate,
+  CandidateProfileModal,
+  RejectCandidateModal,
+  ScheduleInterviewModal,
+} from '@/components/hrms/RecruitmentATSModals';
+import { RECRUITMENT_STAGES } from '@/lib/recruitment-constants';
 import {
   Users,
   UserPlus,
@@ -28,6 +38,8 @@ import {
   FileUp,
 } from 'lucide-react';
 import { printPayslip } from '@/lib/payslip-print';
+import { AttendanceCorrectionPanel } from '@/components/hrms/AttendanceCorrectionPanel';
+import { SiteLocationManager } from '@/components/hrms/SiteLocationManager';
 
 type CandidateDirectoryEntry = {
   id: string;
@@ -60,13 +72,18 @@ export default function HRMSCenterPage() {
     phone: '',
     department: 'Production',
     role: 'Employee',
+    employmentType: 'FullTime',
+    joiningDate: new Date().toISOString().split('T')[0],
+    siteLocationId: '',
     basicSalary: '30000',
     hra: '12000',
     conveyanceAllowance: '1600',
     medicalAllowance: '1250',
     specialAllowance: '2000',
   });
+  const [sites, setSites] = useState<any[]>([]);
   const [createdInviteUrl, setCreatedInviteUrl] = useState<string | null>(null);
+  const [createdEmployeeId, setCreatedEmployeeId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   // Recruitment data
@@ -136,9 +153,16 @@ export default function HRMSCenterPage() {
   async function loadHRData() {
     setLoading(true);
     try {
-      // 1. Employees
-      const empRes = await fetch('/api/v1/employees');
+      // 1. Employees & Sites
+      const [empRes, sitesRes] = await Promise.all([
+        fetch('/api/v1/employees'),
+        fetch('/api/v1/sites'),
+      ]);
       if (empRes.ok) setEmployees(await empRes.json());
+      if (sitesRes.ok) {
+        const sData = await sitesRes.json();
+        setSites(Array.isArray(sData) ? sData : []);
+      }
 
       // 2. Recruitment
       const recRes = await fetch('/api/v1/recruitment');
@@ -238,9 +262,10 @@ export default function HRMSCenterPage() {
       const data = await res.json();
       if (res.ok) {
         setCreatedInviteUrl(data.activationUrl);
+        setCreatedEmployeeId(data.employee?.id || null);
         setFeedback({
           type: 'success',
-          message: `Employee ${newEmpData.firstName} registered. Single-use activation link generated below.`,
+          message: `Employee ${newEmpData.firstName} registered. Single-use activation link & Digital ID generated.`,
         });
         loadHRData();
       } else {
@@ -325,21 +350,14 @@ export default function HRMSCenterPage() {
     }
   };
 
-  const handleLeaveDecision = async (requestId: string, decision: 'Approved' | 'Rejected') => {
-    try {
-      const res = await fetch('/api/v1/leaves', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'review', requestId, decision, remarks: `Processed by HR Admin` }),
-      });
-      if (res.ok) {
-        setFeedback({ type: 'success', message: `Leave request ${decision}.` });
-        loadHRData();
-      }
-    } catch (err) {
-      console.error('Leave decision error:', err);
-    }
-  };
+  const [leaveModal, setLeaveModal] = useState<{
+    request: LeaveRequestSummary;
+    mode: LeaveDecisionMode;
+  } | null>(null);
+  const [leavePage, setLeavePage] = useState(1);
+  const [candidatePage, setCandidatePage] = useState(1);
+  const [rejectModalCandidate, setRejectModalCandidate] = useState<ATSCandidate | null>(null);
+  const [scheduleModalCandidate, setScheduleModalCandidate] = useState<ATSCandidate | null>(null);
 
   const handleProcessPayroll = async () => {
     setProcessingPayroll(true);
@@ -646,10 +664,11 @@ export default function HRMSCenterPage() {
                     <th className="py-3 px-4">Employee</th>
                     <th className="py-3 px-4">Employee ID</th>
                     <th className="py-3 px-4">Department</th>
-                    <th className="py-3 px-4">Designation</th>
-                    <th className="py-3 px-4">Shift</th>
+                    <th className="py-3 px-4">Joined & Service</th>
+                    <th className="py-3 px-4">Shift / Site</th>
                     <th className="py-3 px-4">Account Status</th>
                     <th className="py-3 px-4">Gross Salary</th>
+                    <th className="py-3 px-4 text-right">Profile</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 text-slate-300">
@@ -660,9 +679,22 @@ export default function HRMSCenterPage() {
                         <div className="text-[11px] text-slate-400 font-mono">{emp.workEmail}</div>
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-indigo-400">{emp.employeeCode}</td>
-                      <td className="py-3 px-4 text-slate-300">{emp.dept?.name || emp.department || 'Production'}</td>
-                      <td className="py-3 px-4 text-slate-300">{emp.designation?.title || 'Team Member'}</td>
-                      <td className="py-3 px-4 text-slate-400">{emp.shift?.name || 'General Shift'}</td>
+                      <td className="py-3 px-4 text-slate-300">
+                        <div>{emp.dept?.name || emp.department || 'Production'}</div>
+                        <div className="text-[10px] text-slate-400">{emp.designation?.title || emp.role || 'Staff'}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="text-slate-200">{emp.joiningDateFormatted || '—'}</div>
+                        {emp.serviceDuration && (
+                          <div className="text-[10px] font-semibold text-emerald-400" title={emp.serviceDuration.label}>
+                            {emp.serviceDuration.shortLabel}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-400">
+                        <div>{emp.shift?.name || 'General Shift'}</div>
+                        {emp.siteLocation && <div className="text-[10px] text-sky-400">{emp.siteLocation.code}</div>}
+                      </td>
                       <td className="py-3 px-4">
                         {emp.user?.lastLoginAt ? (
                           <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -675,13 +707,29 @@ export default function HRMSCenterPage() {
                         )}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-white">
-                        ₹{(emp.grossSalary || emp.salary || 35000).toLocaleString()}
+                        {typeof emp.grossSalary === 'number' || typeof emp.salary === 'number'
+                          ? `₹${(emp.grossSalary || emp.salary || 0).toLocaleString()}`
+                          : 'Restricted'}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Link
+                          href={`/app/employees/${emp.id}`}
+                          className="inline-flex items-center gap-1 rounded bg-indigo-600/20 border border-indigo-500/30 px-2.5 py-1 text-[10px] font-semibold text-indigo-300 hover:bg-indigo-600 hover:text-white transition"
+                        >
+                          <ExternalLink className="h-3 w-3" /> Profile / ID
+                        </Link>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={pendingLeaves.length}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
           </div>
         </div>
       )}
@@ -722,12 +770,31 @@ export default function HRMSCenterPage() {
             </div>
           </div>
 
+          {/* Real DB Recruitment Metrics */}
+          {recruitmentData?.metrics && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+              {[
+                { label: 'Total Applications', value: recruitmentData.metrics.totalApplications },
+                { label: 'Submitted', value: recruitmentData.metrics.submitted },
+                { label: 'Under Review', value: recruitmentData.metrics.underReview },
+                { label: 'Shortlisted', value: recruitmentData.metrics.shortlisted },
+                { label: 'Interviews', value: recruitmentData.metrics.interviewScheduled },
+                { label: 'Selected / Offers', value: (recruitmentData.metrics.selected || 0) + (recruitmentData.metrics.offerSent || 0) },
+              ].map((m) => (
+                <div key={m.label} className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+                  <div className="text-[10px] uppercase text-slate-400 font-semibold">{m.label}</div>
+                  <div className="text-xl font-bold text-white mt-0.5">{m.value ?? 0}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Candidate Pipeline Kanban */}
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <div>
                 <h3 className="text-lg font-bold text-white">Candidate Applications Pipeline</h3>
-                <p className="text-xs text-slate-400">Applied → Screening → Shortlisted → Interview → Selected</p>
+                <p className="text-xs text-slate-400">End-to-end ATS stages with traceable history &amp; notifications</p>
               </div>
               <button
                 onClick={() => setCandidateModalOpen(true)}
@@ -737,14 +804,20 @@ export default function HRMSCenterPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
-              {['Applied', 'Screening', 'Shortlisted', 'InterviewScheduled', 'Selected', 'Rejected'].map((col) => {
-                const candidatesInCol = recruitmentData?.candidates?.filter((c: any) => c.status === col) || [];
+            <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-4">
+              {['Application Submitted', 'Under Review', 'Shortlisted', 'Interview Scheduled', 'Selected', 'Offer Sent', 'Hired', 'On Hold', 'Rejected'].map((col) => {
+                const candidatesInCol =
+                  recruitmentData?.candidates?.filter((c: any) => {
+                    if (col === 'Application Submitted') return ['Application Submitted', 'Submitted', 'Applied'].includes(c.status);
+                    if (col === 'Under Review') return ['Under Review', 'Screening'].includes(c.status);
+                    if (col === 'Interview Scheduled') return ['Interview Scheduled', 'Interview Rescheduled', 'InterviewScheduled'].includes(c.status);
+                    return c.status === col;
+                  }) || [];
                 return (
                   <div key={col} className="bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex flex-col">
                     <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
-                      <span className="text-xs font-bold text-slate-300 uppercase tracking-wider font-mono">
-                        {col === 'InterviewScheduled' ? 'Interview' : col}
+                      <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider font-mono">
+                        {col}
                       </span>
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-indigo-400">
                         {candidatesInCol.length}
@@ -761,57 +834,43 @@ export default function HRMSCenterPage() {
                           <div className="text-[11px] text-slate-400">{c.jobOpening?.title || 'General Application'}</div>
                           <div className="text-[10px] text-slate-500 font-mono">Exp: {c.experienceYears}y</div>
 
-                          <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+                          <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
                             <button
                               onClick={() => setSelectedCandidateDetails(c)}
-                              className="inline-flex items-center gap-1 text-[10px] text-slate-300 hover:text-white"
+                              className="inline-flex items-center gap-1 text-[10px] text-indigo-300 hover:text-white font-semibold"
                             >
-                              <Eye className="h-3 w-3" /> View profile
+                              <Eye className="h-3 w-3" /> Open ATS
                             </button>
-                            {col === 'Applied' && (
+                            {col === 'Application Submitted' && (
                               <button
-                                onClick={() => handleCandidateStatus(c.id, 'Screening')}
+                                onClick={() => handleCandidateStatus(c.id, 'Under Review')}
                                 className="text-[10px] text-indigo-400 hover:underline"
                               >
-                                Move to Screening →
+                                Review →
                               </button>
                             )}
-                            {col === 'Screening' && (
+                            {col === 'Under Review' && (
                               <button
                                 onClick={() => handleCandidateStatus(c.id, 'Shortlisted')}
                                 className="text-[10px] text-indigo-400 hover:underline"
                               >
-                                Shortlist Candidate →
+                                Shortlist →
                               </button>
                             )}
                             {col === 'Shortlisted' && (
                               <button
-                                onClick={() => {
-                                  setSelectedCandidateForInterview(c);
-                                  setInterviewModalOpen(true);
-                                }}
+                                onClick={() => setScheduleModalCandidate(c)}
                                 className="text-[10px] text-purple-400 hover:underline"
                               >
-                                Schedule Interview →
+                                Schedule →
                               </button>
-                            )}
-                            {col === 'InterviewScheduled' && (
-                              <button
-                                onClick={() => handleCandidateStatus(c.id, 'Selected')}
-                                className="text-[10px] text-emerald-400 hover:underline font-semibold"
-                              >
-                                Mark Selected ✓
-                              </button>
-                            )}
-                            {col === 'Selected' && (
-                              <span className="text-[10px] text-emerald-400 font-bold">Selected for Hire</span>
                             )}
                           </div>
                         </div>
                       ))}
 
                       {candidatesInCol.length === 0 && (
-                        <div className="text-center py-6 text-slate-600 text-[11px]">No candidates</div>
+                        <div className="text-center py-4 text-slate-600 text-[11px]">No candidates</div>
                       )}
                     </div>
                   </div>
@@ -855,11 +914,14 @@ export default function HRMSCenterPage() {
               <select
                 aria-label="Filter by application status"
                 value={candidateStatusFilter}
-                onChange={(event) => setCandidateStatusFilter(event.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white sm:w-48"
+                onChange={(event) => {
+                  setCandidateStatusFilter(event.target.value);
+                  setCandidatePage(1);
+                }}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white sm:w-56"
               >
-                {['All', 'Applied', 'Screening', 'Shortlisted', 'InterviewScheduled', 'Selected', 'Rejected'].map((status) => (
-                  <option key={status} value={status}>{status === 'InterviewScheduled' ? 'Interview Scheduled' : status}</option>
+                {['All', ...RECRUITMENT_STAGES].map((status) => (
+                  <option key={status} value={status}>{status}</option>
                 ))}
               </select>
             </label>
@@ -878,7 +940,7 @@ export default function HRMSCenterPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 text-slate-300">
-                {filteredCandidates.map((candidate: any) => (
+                {filteredCandidates.slice((candidatePage - 1) * 10, candidatePage * 10).map((candidate: any) => (
                   <tr key={candidate.id} className="hover:bg-slate-800/40">
                     <td className="px-4 py-3">
                       <div className="font-semibold text-white">{candidate.fullName}</div>
@@ -907,6 +969,12 @@ export default function HRMSCenterPage() {
                 )}
               </tbody>
             </table>
+            <Pagination
+              totalItems={filteredCandidates.length}
+              pageSize={10}
+              currentPage={candidatePage}
+              onPageChange={setCandidatePage}
+            />
           </div>
         </div>
       )}
@@ -935,7 +1003,7 @@ export default function HRMSCenterPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 text-slate-300">
-                  {pendingLeaves.map((req) => (
+                  {pendingLeaves.slice((leavePage - 1) * 10, leavePage * 10).map((req) => (
                     <tr key={req.id} className="hover:bg-slate-800/40">
                       <td className="py-3 px-4 font-semibold text-white">{req.employee?.fullName}</td>
                       <td className="py-3 px-4 text-slate-400">{req.employee?.dept?.name || 'Production'}</td>
@@ -943,16 +1011,26 @@ export default function HRMSCenterPage() {
                       <td className="py-3 px-4 font-mono">
                         {new Date(req.startDate).toLocaleDateString()} → {new Date(req.endDate).toLocaleDateString()}
                       </td>
-                      <td className="py-3 px-4 font-mono font-bold text-white">{req.totalDays} d</td>
-                      <td className="py-3 px-4 max-w-xs truncate text-slate-400">{req.reason}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-white">
+                        {req.status === 'Partially Approved' && req.approvedDays != null
+                          ? `${req.approvedDays} / ${req.totalDays} d`
+                          : `${req.totalDays} d`}
+                      </td>
+                      <td className="py-3 px-4 max-w-xs truncate text-slate-400" title={req.decisionReason || req.reason}>
+                        {req.decisionReason ? `${req.reason} (${req.decisionReason})` : req.reason}
+                      </td>
                       <td className="py-3 px-4">
                         <span
                           className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
                             req.status === 'Approved'
                               ? 'bg-emerald-500/10 text-emerald-400'
-                              : req.status === 'Rejected'
-                              ? 'bg-rose-500/10 text-rose-400'
-                              : 'bg-amber-500/10 text-amber-400'
+                              : req.status === 'Partially Approved'
+                                ? 'bg-amber-500/10 text-amber-400'
+                                : req.status === 'Rejected'
+                                  ? 'bg-rose-500/10 text-rose-400'
+                                  : req.status === 'Cancelled' || req.status === 'Withdrawn'
+                                    ? 'bg-slate-700/40 text-slate-400'
+                                    : 'bg-sky-500/10 text-sky-400'
                           }`}
                         >
                           {req.status}
@@ -960,15 +1038,21 @@ export default function HRMSCenterPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         {req.status === 'Pending' ? (
-                          <div className="flex justify-end gap-2">
+                          <div className="flex justify-end gap-1.5">
                             <button
-                              onClick={() => handleLeaveDecision(req.id, 'Approved')}
+                              onClick={() => setLeaveModal({ request: req, mode: 'Approved' })}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-semibold"
                             >
-                              Approve
+                              Approve Full
                             </button>
                             <button
-                              onClick={() => handleLeaveDecision(req.id, 'Rejected')}
+                              onClick={() => setLeaveModal({ request: req, mode: 'Partially Approved' })}
+                              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded text-[11px] font-semibold"
+                            >
+                              Partial
+                            </button>
+                            <button
+                              onClick={() => setLeaveModal({ request: req, mode: 'Rejected' })}
                               className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded text-[11px] font-semibold"
                             >
                               Reject
@@ -990,7 +1074,24 @@ export default function HRMSCenterPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={pendingLeaves.length}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
           </div>
+          {leaveModal && (
+            <LeaveDecisionModal
+              request={leaveModal.request}
+              mode={leaveModal.mode}
+              onClose={() => setLeaveModal(null)}
+              onSuccess={(message) => {
+                setFeedback({ type: 'success', message });
+                loadHRData();
+              }}
+            />
+          )}
         </div>
       )}
 
@@ -1166,6 +1267,12 @@ export default function HRMSCenterPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={pendingLeaves.length}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
           </div>
         </div>
       )}
@@ -1221,7 +1328,7 @@ export default function HRMSCenterPage() {
                     <th className="py-3 px-4">Clock In</th>
                     <th className="py-3 px-4">Clock Out</th>
                     <th className="py-3 px-4">Duration</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Status & Verification</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 text-slate-300">
@@ -1240,9 +1347,25 @@ export default function HRMSCenterPage() {
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-white">{att.workingHours || 0} hrs</td>
                       <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400">
-                          {att.status}
-                        </span>
+                        <div className="flex flex-wrap gap-1.5 items-center">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                              att.status === 'Flagged'
+                                ? 'bg-amber-500/15 text-amber-300'
+                                : 'bg-emerald-500/10 text-emerald-400'
+                            }`}
+                          >
+                            {att.status}
+                          </span>
+                          {att.verificationStatus && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700">
+                              {att.verificationStatus}
+                            </span>
+                          )}
+                        </div>
+                        {att.verificationReason && (
+                          <div className="text-[10px] text-slate-400 mt-1">{att.verificationReason}</div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -1256,6 +1379,23 @@ export default function HRMSCenterPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={pendingLeaves.length}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
+          </div>
+
+          <AttendanceCorrectionPanel
+            corrections={deptAttendance?.corrections || []}
+            auditLogs={deptAttendance?.auditLogs || []}
+            canApproveCorrections={true}
+            onRefresh={() => loadAttendanceHistory(attendanceHistoryMonth, attendanceHistoryYear)}
+          />
+
+          <div className="pt-4 border-t border-slate-800">
+            <SiteLocationManager />
           </div>
         </div>
       )}
@@ -1294,7 +1434,15 @@ export default function HRMSCenterPage() {
                     {copied ? 'Copied' : 'Copy Link'}
                   </button>
                 </div>
-                <div className="pt-2 flex justify-end">
+                <div className="pt-2 flex justify-between items-center">
+                  {createdEmployeeId ? (
+                    <Link
+                      href={`/app/employees/${createdEmployeeId}#documents`}
+                      className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                    >
+                      <FileText className="w-3.5 h-3.5" /> Open Profile & Document Vault
+                    </Link>
+                  ) : <span />}
                   <button
                     onClick={() => setRegisterModalOpen(false)}
                     className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-semibold"
@@ -1381,6 +1529,47 @@ export default function HRMSCenterPage() {
                       <option value="Supervisor">Supervisor</option>
                       <option value="Department Manager">Department Manager</option>
                       <option value="HR Admin">HR Admin</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-slate-400 font-semibold mb-1">Joining Date *</label>
+                    <input
+                      required
+                      type="date"
+                      value={newEmpData.joiningDate}
+                      onChange={(e) => setNewEmpData({ ...newEmpData, joiningDate: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 font-semibold mb-1">Employment Type</label>
+                    <select
+                      value={newEmpData.employmentType}
+                      onChange={(e) => setNewEmpData({ ...newEmpData, employmentType: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white"
+                    >
+                      <option value="FullTime">FullTime</option>
+                      <option value="Contract">Contract</option>
+                      <option value="Probation">Probation</option>
+                      <option value="Intern">Intern</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 font-semibold mb-1">Assigned Site</label>
+                    <select
+                      value={newEmpData.siteLocationId}
+                      onChange={(e) => setNewEmpData({ ...newEmpData, siteLocationId: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white"
+                    >
+                      <option value="">Default Active Site</option>
+                      {sites.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.code})
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -1748,6 +1937,44 @@ export default function HRMSCenterPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {selectedCandidateDetails && (
+        <CandidateProfileModal
+          candidate={selectedCandidateDetails}
+          onClose={() => setSelectedCandidateDetails(null)}
+          onRefresh={(message) => {
+            if (message) setFeedback({ type: 'success', message });
+            setSelectedCandidateDetails(null);
+            loadHRData();
+          }}
+          onOpenReject={(c) => setRejectModalCandidate(c)}
+          onOpenSchedule={(c) => setScheduleModalCandidate(c)}
+        />
+      )}
+
+      {rejectModalCandidate && (
+        <RejectCandidateModal
+          candidate={rejectModalCandidate}
+          onClose={() => setRejectModalCandidate(null)}
+          onSuccess={(message) => {
+            setFeedback({ type: 'success', message });
+            setSelectedCandidateDetails(null);
+            loadHRData();
+          }}
+        />
+      )}
+
+      {scheduleModalCandidate && (
+        <ScheduleInterviewModal
+          candidate={scheduleModalCandidate}
+          onClose={() => setScheduleModalCandidate(null)}
+          onSuccess={(message) => {
+            setFeedback({ type: 'success', message });
+            setSelectedCandidateDetails(null);
+            loadHRData();
+          }}
+        />
       )}
     </div>
   );

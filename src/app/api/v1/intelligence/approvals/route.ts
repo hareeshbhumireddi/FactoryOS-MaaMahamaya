@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import {
+  CORRECTION_APPROVER_ROLES,
+  getRequesterEmployeeScope,
+  isHrOrAdminRole,
+} from '@/lib/hrms-access';
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,11 +18,24 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || '';
     const type = searchParams.get('type') || '';
 
+    const isAdminOrHr = isHrOrAdminRole(session.role);
+    const scope = session.role === 'Department Manager' ? await getRequesterEmployeeScope(session) : null;
+
     const approvals = await db.approvalRequest.findMany({
       where: {
         companyId: session.companyId,
         ...(status && status !== 'ALL' ? { status } : {}),
         ...(type && type !== 'ALL' ? { workflowType: type } : {}),
+        ...(!isAdminOrHr
+          ? session.role === 'Department Manager' && scope?.departmentId
+            ? {
+                OR: [
+                  { requestedById: session.userId },
+                  { requester: { employee: { departmentId: scope.departmentId, deletedAt: null } } },
+                ],
+              }
+            : { requestedById: session.userId }
+          : {}),
       },
       include: {
         requester: { select: { id: true, name: true, email: true, role: true } },
@@ -39,7 +57,7 @@ export async function GET(req: NextRequest) {
         rejected: rejectedCount,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Approvals GET error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -106,47 +124,152 @@ export async function POST(req: NextRequest) {
     // Action 2: Process Decision (Approve / Reject)
     if (action === 'decide') {
       const { id, decision, decisionNotes, rejectionReason } = body;
-      if (!id || !decision) {
+      if (!id || !['Approved', 'Rejected'].includes(decision)) {
         return NextResponse.json({ error: 'Approval ID and decision (Approved/Rejected) are required' }, { status: 400 });
       }
 
-      const existing = await db.approvalRequest.findUnique({
-        where: { id },
+      // Check role authorization first (HR/Admin/Company Admin/Super Admin/Department Manager)
+      if (!CORRECTION_APPROVER_ROLES.has(session.role)) {
+        return NextResponse.json({ error: 'Forbidden: Insufficient role permissions to decide approvals' }, { status: 403 });
+      }
+
+      const existing = await db.approvalRequest.findFirst({
+        where: { id, companyId: session.companyId },
+        include: {
+          requester: {
+            select: {
+              id: true,
+              employee: { select: { id: true, departmentId: true, deletedAt: true } },
+            },
+          },
+        },
       });
 
       if (!existing) {
         return NextResponse.json({ error: 'Approval request not found' }, { status: 404 });
       }
 
-      // STRICT BUSINESS RULE: Prevent self-approval if user is the requester (unless Super Admin)
-      if (existing.requestedById === session.userId && session.role !== 'Super Admin') {
+      // Unconditional self-approval ban (ALL roles including Super Admin)
+      if (existing.requestedById === session.userId) {
         return NextResponse.json({
           error: 'Security Policy Violation: Self-approval is strictly prohibited. An independent approver must review.',
         }, { status: 403 });
       }
 
-      // Check role authorization
-      const allowedRoles = ['Super Admin', 'Company Admin', 'Department Manager'];
-      if (!allowedRoles.includes(session.role)) {
-        return NextResponse.json({ error: 'Forbidden: Insufficient role permissions to decide approvals' }, { status: 403 });
+      if (existing.status !== 'Pending') {
+        return NextResponse.json(
+          { error: `Approval request cannot be decided because status is already "${existing.status}".` },
+          { status: 409 },
+        );
       }
 
-      const updated = await db.approvalRequest.update({
-        where: { id },
-        data: {
-          status: decision === 'Approved' ? 'Approved' : 'Rejected',
-          approverId: session.userId,
-          approverName: session.name || session.email,
-          decisionNotes: decisionNotes || null,
-          rejectionReason: decision === 'Rejected' ? (rejectionReason || decisionNotes || 'Rejected by policy') : null,
-          decisionDate: new Date(),
-        },
+      const isAdminOrHr = isHrOrAdminRole(session.role);
+      const requesterScope = !isAdminOrHr ? await getRequesterEmployeeScope(session) : null;
+
+      if (existing.type === 'Leave' && existing.referenceId) {
+        const leaveReq = await db.leaveRequest.findFirst({
+          where: { id: existing.referenceId, companyId: session.companyId, deletedAt: null },
+          include: { employee: { select: { id: true, departmentId: true, user: { select: { id: true } } } } },
+        });
+        if (!leaveReq) {
+          return NextResponse.json({ error: 'Linked leave request not found' }, { status: 404 });
+        }
+        if (
+          (session.employeeId && leaveReq.employeeId === session.employeeId) ||
+          (leaveReq.employee.user?.id && leaveReq.employee.user.id === session.userId)
+        ) {
+          return NextResponse.json({ error: 'Self-approval of leave requests is prohibited.' }, { status: 403 });
+        }
+        if (leaveReq.status !== 'Pending') {
+          return NextResponse.json({ error: `Leave request is already "${leaveReq.status}".` }, { status: 409 });
+        }
+        if (!isAdminOrHr && (!requesterScope?.departmentId || leaveReq.employee.departmentId !== requesterScope.departmentId)) {
+          return NextResponse.json(
+            { error: 'Forbidden: Department Managers can only decide leave approvals within their department.' },
+            { status: 403 },
+          );
+        }
+      } else if (!isAdminOrHr) {
+        const targetEmp = existing.requester?.employee;
+        const targetDeptId = targetEmp && !targetEmp.deletedAt ? targetEmp.departmentId : null;
+        if (!requesterScope?.departmentId || !targetDeptId || targetDeptId !== requesterScope.departmentId) {
+          return NextResponse.json(
+            { error: 'Forbidden: Department Managers can only decide approvals within their department.' },
+            { status: 403 },
+          );
+        }
+      }
+
+      const updated = await db.$transaction(async (tx) => {
+        const claim = await tx.approvalRequest.updateMany({
+          where: { id, companyId: session.companyId, status: 'Pending' },
+          data: {
+            status: decision === 'Approved' ? 'Approved' : 'Rejected',
+            approverId: session.userId,
+            approverName: session.name || session.email,
+            decisionNotes: decisionNotes || null,
+            rejectionReason: decision === 'Rejected' ? (rejectionReason || decisionNotes || 'Rejected by policy') : null,
+            decisionDate: new Date(),
+          },
+        });
+        if (claim.count !== 1) {
+          throw new Error('CONFLICT_STATUS_CHANGED');
+        }
+        const nextRow = await tx.approvalRequest.findUnique({ where: { id } });
+
+        if (existing.type === 'Leave' && existing.referenceId) {
+          const leaveClaim = await tx.leaveRequest.updateMany({
+            where: { id: existing.referenceId, companyId: session.companyId, status: 'Pending' },
+            data: {
+              status: decision,
+              reviewedById: session.userId,
+              reviewedAt: new Date(),
+              reviewRemarks: decisionNotes || rejectionReason || null,
+            },
+          });
+          if (leaveClaim.count === 1) {
+            const leaveRow = await tx.leaveRequest.findUnique({
+              where: { id: existing.referenceId },
+              select: { employeeId: true, leaveTypeId: true, totalDays: true },
+            });
+            if (leaveRow) {
+              const balance = await tx.leaveBalance.findFirst({
+                where: {
+                  employeeId: leaveRow.employeeId,
+                  leaveTypeId: leaveRow.leaveTypeId,
+                  year: new Date().getFullYear(),
+                },
+              });
+              if (balance) {
+                const newPending = Math.max(0, balance.pending - leaveRow.totalDays);
+                if (decision === 'Approved') {
+                  const newUsed = balance.used + leaveRow.totalDays;
+                  const newRemaining = Math.max(0, balance.totalAllocated - newUsed);
+                  await tx.leaveBalance.update({
+                    where: { id: balance.id },
+                    data: { pending: newPending, used: newUsed, remaining: newRemaining },
+                  });
+                } else {
+                  await tx.leaveBalance.update({
+                    where: { id: balance.id },
+                    data: { pending: newPending },
+                  });
+                }
+              }
+            }
+          }
+        }
+        return nextRow;
       });
+
+      if (!updated) {
+        return NextResponse.json({ error: 'Approval request not found' }, { status: 404 });
+      }
 
       // Synchronize downstream entity if linked
       if (existing.entityType === 'ProcurementRequisition' && existing.entityId) {
-        await db.procurementRequisition.update({
-          where: { id: existing.entityId },
+        await db.procurementRequisition.updateMany({
+          where: { id: existing.entityId, companyId: session.companyId },
           data: {
             status: decision === 'Approved' ? 'Approved' : 'Rejected',
             approvedBy: session.name || session.email,
@@ -154,8 +277,8 @@ export async function POST(req: NextRequest) {
           },
         }).catch(() => {});
       } else if (existing.entityType === 'PurchaseOrder' && existing.entityId) {
-        await db.purchaseOrder.update({
-          where: { id: existing.entityId },
+        await db.purchaseOrder.updateMany({
+          where: { id: existing.entityId, companyId: session.companyId },
           data: { status: decision === 'Approved' ? 'Approved' : 'Cancelled' },
         }).catch(() => {});
       }
@@ -182,8 +305,11 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (error instanceof Error && error.message === 'CONFLICT_STATUS_CHANGED') {
+      return NextResponse.json({ error: 'Approval request was already decided.' }, { status: 409 });
+    }
     console.error('Approvals Action error:', error);
-    return NextResponse.json({ error: error.message || 'Operation failed' }, { status: 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Operation failed' }, { status: 500 });
   }
 }

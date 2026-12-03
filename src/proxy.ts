@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import * as jose from 'jose';
-import { JWT_SECRET } from './lib/auth';
+import { JWT_SECRET, normalizeRole } from './lib/auth';
 import { getHomeRouteForRole } from './lib/permissions';
 
 export async function proxy(req: NextRequest) {
@@ -34,28 +34,29 @@ export async function proxy(req: NextRequest) {
 
   // Role-Based UI Page Access Guard
   if (isAppRoute && session) {
-    const role = typeof session.role === 'string' ? session.role : 'Employee';
+    const rawRole = typeof session.role === 'string' ? session.role : 'Employee';
+    const role = normalizeRole(rawRole);
 
-    // Strict Employee Guard: Employees can ONLY access /app/portal (and personal documents/settings)
+    // Strict Employee Guard: Employees can ONLY access /app/portal
     if (role === 'Employee') {
-      const allowedEmployeeRoutes = ['/app/portal', '/app/documents', '/app/settings'];
+      const allowedEmployeeRoutes = ['/app/portal'];
       const isAllowed = allowedEmployeeRoutes.some((r) => pathname === r || pathname.startsWith(`${r}/`));
       if (!isAllowed) {
         return NextResponse.redirect(new URL('/app/portal', req.url));
       }
     }
 
-    // Supervisor Guard: Can access /app/supervisor, production, machines, inventory, documents
+    // Supervisor Guard: Blocked from Finance, HRMS, Employees, Manager, Settings
     if (role === 'Supervisor') {
-      const restrictedRoutes = ['/app/finance', '/app/hrms', '/app/employees'];
+      const restrictedRoutes = ['/app/finance', '/app/hrms', '/app/employees', '/app/manager', '/app/settings'];
       if (restrictedRoutes.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
         return NextResponse.redirect(new URL('/app/supervisor', req.url));
       }
     }
 
-    // Department Manager Guard: Can access /app/manager, supervisor, production, machines, inventory, reports
+    // Department Manager Guard: Blocked from Finance, HRMS, Settings
     if (role === 'Department Manager') {
-      const restrictedRoutes = ['/app/finance', '/app/hrms'];
+      const restrictedRoutes = ['/app/finance', '/app/hrms', '/app/settings'];
       if (restrictedRoutes.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
         return NextResponse.redirect(new URL('/app/manager', req.url));
       }

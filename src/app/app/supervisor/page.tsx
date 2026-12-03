@@ -16,6 +16,7 @@ import {
   Check,
   Loader2,
 } from 'lucide-react';
+import { AttendanceCorrectionPanel } from '@/components/hrms/AttendanceCorrectionPanel';
 
 export default function SupervisorDeskPage() {
   const [activeTab, setActiveTab] = useState<'production' | 'breakdowns' | 'safety' | 'attendance'>('production');
@@ -50,6 +51,8 @@ export default function SupervisorDeskPage() {
 
   // Shift Attendance state
   const [shiftStaff, setShiftStaff] = useState<any[]>([]);
+  const [shiftCorrections, setShiftCorrections] = useState<any[]>([]);
+  const [shiftAuditLogs, setShiftAuditLogs] = useState<any[]>([]);
   const [attendanceMonth, setAttendanceMonth] = useState(String(new Date().getMonth() + 1));
   const [attendanceYear, setAttendanceYear] = useState(String(new Date().getFullYear()));
 
@@ -106,6 +109,8 @@ export default function SupervisorDeskPage() {
       if (attRes.ok) {
         const aData = await attRes.json();
         setShiftStaff(aData.todayList || []);
+        setShiftCorrections(aData.corrections || []);
+        setShiftAuditLogs(aData.auditLogs || []);
       }
     } catch (err) {
       console.error('Supervisor data load error:', err);
@@ -120,6 +125,8 @@ export default function SupervisorDeskPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not load attendance history.');
       setShiftStaff(Array.isArray(data.todayList) ? data.todayList : []);
+      setShiftCorrections(Array.isArray(data.corrections) ? data.corrections : []);
+      setShiftAuditLogs(Array.isArray(data.auditLogs) ? data.auditLogs : []);
     } catch (error) {
       setFeedback({
         type: 'error',
@@ -596,9 +603,16 @@ export default function SupervisorDeskPage() {
                         {st.clockIn ? new Date(st.clockIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400">
-                          {st.status}
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                            st.status === 'Flagged' ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/10 text-emerald-400'
+                          }`}
+                        >
+                          {st.status} {st.verificationStatus ? `(${st.verificationStatus})` : ''}
                         </span>
+                        {st.verificationReason && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">{st.verificationReason}</div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -613,6 +627,13 @@ export default function SupervisorDeskPage() {
               </table>
             </div>
           </div>
+
+          <AttendanceCorrectionPanel
+            corrections={shiftCorrections}
+            auditLogs={shiftAuditLogs}
+            canApproveCorrections={false}
+            onRefresh={() => loadAttendanceHistory(attendanceMonth, attendanceYear)}
+          />
         </div>
       )}
 

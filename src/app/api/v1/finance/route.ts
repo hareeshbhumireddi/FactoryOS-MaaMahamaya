@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSession, checkRole } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!hasPermission(session.role, 'finance:view')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const { companyId } = session;
@@ -56,7 +60,7 @@ export async function POST(req: NextRequest) {
     const { action } = body; // "createInvoice" or "createExpense" or "recordPayment"
 
     if (action === 'createInvoice') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Accountant', 'Sales'])) {
+      if (!hasPermission(session.role, 'finance:manage')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { customerId, subTotal, dueDate } = body;
@@ -112,7 +116,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'createExpense') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Accountant'])) {
+      if (!hasPermission(session.role, 'finance:manage')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { category, amount, description, date } = body;
@@ -152,7 +156,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'recordPayment') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Accountant'])) {
+      if (!hasPermission(session.role, 'finance:manage')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { invoiceId, amount, method, reference } = body;

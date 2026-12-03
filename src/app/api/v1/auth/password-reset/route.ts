@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { db } from '@/lib/db';
 import { hashPassword, getSession, comparePasswords } from '@/lib/auth';
+import { sendTransactionalEmail } from '@/lib/email';
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,11 +41,20 @@ export async function POST(req: NextRequest) {
           },
         });
 
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+        const resetUrl = `/reset-password?token=${rawToken}`;
+        await sendTransactionalEmail({
+          to: user.email,
+          subject: 'FactoryOS Password Reset Request',
+          text: `Reset your FactoryOS password using this link (valid for 30 minutes): ${appUrl}${resetUrl}`,
+          html: `<p>Reset your FactoryOS password using <a href="${appUrl}${resetUrl}">this link</a> (valid for 30 minutes).</p>`,
+        });
+
         if (process.env.NODE_ENV !== 'production') {
           return NextResponse.json({
             success: true,
             message: 'If the account exists, reset instructions have been issued.',
-            demoResetUrl: `/reset-password?token=${rawToken}`,
+            demoResetUrl: resetUrl,
             demoResetToken: rawToken,
           });
         }

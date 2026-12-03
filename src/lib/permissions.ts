@@ -1,4 +1,23 @@
-import { UserSession } from './auth';
+import type { UserSession } from './auth';
+
+export function normalizeRole(role: string): string {
+  switch (role) {
+    case 'Owner':
+    case 'Admin':
+      return 'Company Admin';
+    case 'Manager':
+      return 'Department Manager';
+    case 'HR':
+      return 'HR Admin';
+    case 'Production':
+      return 'Supervisor';
+    case 'Worker':
+    case 'Viewer':
+      return 'Employee';
+    default:
+      return role;
+  }
+}
 
 export type RoleType =
   | 'Super Admin'
@@ -19,6 +38,11 @@ export type Permission =
   | 'employees:view_all'
   | 'employees:view_own'
   | 'recruitment:manage'
+  | 'careers:view_applications'
+  | 'careers:manage_applications'
+  | 'careers:manage_jobs'
+  | 'careers:download_resumes'
+  | 'careers:manage_recruitment_notifications'
   | 'payroll:manage'
   | 'payroll:view_all'
   | 'payroll:view_own'
@@ -43,6 +67,8 @@ export type Permission =
   | 'tasks:view_assigned'
   | 'safety:manage'
   | 'safety:report'
+  | 'contacts:view'
+  | 'contacts:manage'
   | 'reports:view'
   | 'reports:export';
 
@@ -54,6 +80,11 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'employees:manage',
     'employees:view_all',
     'recruitment:manage',
+    'careers:view_applications',
+    'careers:manage_applications',
+    'careers:manage_jobs',
+    'careers:download_resumes',
+    'careers:manage_recruitment_notifications',
     'payroll:manage',
     'payroll:view_all',
     'attendance:manage',
@@ -69,6 +100,8 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'finance:view',
     'tasks:manage',
     'safety:manage',
+    'contacts:view',
+    'contacts:manage',
     'reports:view',
     'reports:export',
   ],
@@ -77,7 +110,16 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'users:manage',
     'employees:manage',
     'employees:view_all',
+    'employees:view_own',
+    'payroll:view_own',
+    'attendance:view_own',
+    'leaves:apply',
     'recruitment:manage',
+    'careers:view_applications',
+    'careers:manage_applications',
+    'careers:manage_jobs',
+    'careers:download_resumes',
+    'careers:manage_recruitment_notifications',
     'payroll:manage',
     'payroll:view_all',
     'attendance:manage',
@@ -93,6 +135,8 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'finance:view',
     'tasks:manage',
     'safety:manage',
+    'contacts:view',
+    'contacts:manage',
     'reports:view',
     'reports:export',
   ],
@@ -101,7 +145,16 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'users:manage',
     'employees:manage',
     'employees:view_all',
+    'employees:view_own',
+    'payroll:view_own',
+    'attendance:view_own',
+    'leaves:apply',
     'recruitment:manage',
+    'careers:view_applications',
+    'careers:manage_applications',
+    'careers:manage_jobs',
+    'careers:download_resumes',
+    'careers:manage_recruitment_notifications',
     'payroll:manage',
     'payroll:view_all',
     'attendance:manage',
@@ -124,7 +177,16 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'users:manage',
     'employees:manage',
     'employees:view_all',
+    'employees:view_own',
+    'payroll:view_own',
+    'attendance:view_own',
+    'leaves:apply',
     'recruitment:manage',
+    'careers:view_applications',
+    'careers:manage_applications',
+    'careers:manage_jobs',
+    'careers:download_resumes',
+    'careers:manage_recruitment_notifications',
     'payroll:manage',
     'payroll:view_all',
     'attendance:manage',
@@ -137,22 +199,33 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   ],
   'Department Manager': [
     'employees:view_all',
+    'employees:view_own',
+    'payroll:view_own',
     'attendance:view_department',
+    'attendance:view_own',
     'attendance:manage',
+    'leaves:apply',
     'leaves:approve',
     'production:manage',
     'production:view',
+    'inventory:manage',
     'inventory:request',
     'inventory:view',
+    'machines:manage',
     'machines:report_breakdown',
     'maintenance:manage',
+    'contacts:view',
+    'contacts:manage',
     'tasks:manage',
     'safety:report',
     'reports:view',
   ],
   'Supervisor': [
+    'employees:view_own',
+    'payroll:view_own',
     'attendance:view_department',
-    'attendance:manage',
+    'attendance:view_own',
+    'leaves:apply',
     'production:update',
     'production:view',
     'inventory:request',
@@ -173,8 +246,9 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
 };
 
 export function hasPermission(role: string, permission: Permission): boolean {
-  if (role === 'Super Admin' || role === 'Owner') return true;
-  const permissions = ROLE_PERMISSIONS[role] || [];
+  const normalized = normalizeRole(role);
+  if (role === 'Super Admin' || role === 'Owner' || normalized === 'Super Admin') return true;
+  const permissions = ROLE_PERMISSIONS[normalized] || ROLE_PERMISSIONS[role] || [];
   return permissions.includes(permission);
 }
 

@@ -32,8 +32,8 @@ export default function SettingsPage() {
   // Form Invite State
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('Viewer');
-  const [invitePassword, setInvitePassword] = useState('password123'); // Default simple password
+  const [inviteRole, setInviteRole] = useState('Employee');
+  const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
 
   // Company Details Form State
   const [compName, setCompName] = useState('');
@@ -135,6 +135,7 @@ export default function SettingsPage() {
   const handleInviteUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInviteSuccess(null);
 
     try {
       const res = await fetch('/api/v1/settings', {
@@ -145,15 +146,18 @@ export default function SettingsPage() {
           name: inviteName,
           email: inviteEmail,
           role: inviteRole,
-          password: invitePassword,
         }),
       });
 
       if (res.ok) {
-        setShowInviteModal(false);
+        const data = await res.json();
         setInviteName('');
         setInviteEmail('');
-        setInvitePassword('password123');
+        setInviteSuccess(
+          data.emailSent
+            ? `Invitation emailed to ${data.email} (${data.employeeCode}).`
+            : `Linked Employee ${data.employeeCode} created. Activation link (email provider not configured): ${data.activationUrl}`,
+        );
         loadSettings();
       } else {
         const data = await res.json();
@@ -615,31 +619,23 @@ export default function SettingsPage() {
               </div>
             )}
 
-            <form onSubmit={handleInviteUser} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-semibold">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={inviteName}
-                    onChange={(e) => setInviteName(e.target.value)}
-                    placeholder="e.g. Vikram Singh"
-                    className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none"
-                  />
-                </div>
+            {inviteSuccess && (
+              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-400 break-all">
+                {inviteSuccess}
+              </div>
+            )}
 
-                <div className="space-y-1">
-                  <label className="font-semibold">Default Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={invitePassword}
-                    onChange={(e) => setInvitePassword(e.target.value)}
-                    placeholder="password123"
-                    className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none"
-                  />
-                </div>
+            <form onSubmit={handleInviteUser} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="e.g. Vikram Singh"
+                  className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none"
+                />
               </div>
 
               <div className="space-y-1">
@@ -649,7 +645,7 @@ export default function SettingsPage() {
                   required
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="vikram@apexmfg.com"
+                  placeholder="vikram@mangaltmt.in"
                   className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none"
                 />
               </div>
@@ -661,20 +657,18 @@ export default function SettingsPage() {
                   onChange={(e) => setInviteRole(e.target.value)}
                   className="w-full h-9 border border-border rounded-xl bg-card px-2 focus:outline-none"
                 >
-                  <option value="Admin">Admin (Full Control)</option>
-                  <option value="Manager">Manager</option>
-                  <option value="Accountant">Accountant</option>
-                  <option value="Production">Production Line Operator</option>
-                  <option value="Warehouse">Warehouse Manager</option>
-                  <option value="Sales">Sales Manager</option>
-                  <option value="Viewer">Viewer (Read Only)</option>
+                  <option value="Employee">Employee (Self-Service)</option>
+                  <option value="Supervisor">Supervisor</option>
+                  <option value="Department Manager">Department Manager</option>
+                  <option value="HR Admin">HR Admin</option>
+                  <option value="Company Admin">Company Admin</option>
                 </select>
               </div>
 
               <div className="rounded-xl border border-border bg-secondary/15 p-3 flex gap-2">
                 <Info className="h-4 w-4 text-indigo-400 shrink-0" />
                 <span className="text-[10px] text-muted-foreground leading-relaxed">
-                  Invited members belong strictly to your tenant sandbox and can only access materials or financials mapping to your <strong>companyId</strong>.
+                  Creates a linked Employee profile and generates a single-use 7-day activation link so the staff member sets their own password securely.
                 </span>
               </div>
 
@@ -682,7 +676,7 @@ export default function SettingsPage() {
                 type="submit"
                 className="w-full h-10 rounded-xl bg-primary text-primary-foreground font-bold hover:scale-[0.98] hover:opacity-90 transition-all cursor-pointer"
               >
-                Register Staff User
+                Create Linked Invite
               </button>
             </form>
           </div>

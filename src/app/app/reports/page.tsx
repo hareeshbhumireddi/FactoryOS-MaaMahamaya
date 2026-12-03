@@ -24,33 +24,80 @@ export default function ReportsPage() {
   const [generating, setGenerating] = useState(false);
 
   const [loading, setLoading] = useState(true);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [globalError, setGlobalError] = useState<string | null>(null);
+  const [sectionErrors, setSectionErrors] = useState<{ financial?: string; production?: string; inventory?: string }>({});
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [financeData, setFinanceData] = useState<any>(null);
   const [inventoryData, setInventoryData] = useState<any>(null);
   const [productionData, setProductionData] = useState<any>(null);
 
-  useEffect(() => {
-    async function loadAllData() {
-      try {
-        const [dashRes, finRes, invRes, prodRes] = await Promise.all([
-          fetch('/api/v1/dashboard'),
-          fetch('/api/v1/finance'),
-          fetch('/api/v1/inventory'),
-          fetch('/api/v1/production'),
-        ]);
-        if (dashRes.ok && finRes.ok && invRes.ok && prodRes.ok) {
-          setDashboardData(await dashRes.json());
-          setFinanceData(await finRes.json());
-          setInventoryData(await invRes.json());
-          setProductionData(await prodRes.json());
-        }
-      } catch (e) {
-        console.error('Failed to load reports telemetry', e);
-      } finally {
-        setLoading(false);
+  async function loadAllData(sDate = startDate, eDate = endDate) {
+    setLoading(true);
+    setGlobalError(null);
+    const params = new URLSearchParams();
+    if (sDate) params.set('startDate', sDate);
+    if (eDate) params.set('endDate', eDate);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+
+    try {
+      const [reportsResult, dashResult] = await Promise.allSettled([
+        fetch(`/api/v1/reports${qs}`),
+        fetch('/api/v1/dashboard'),
+      ]);
+
+      if (dashResult.status === 'fulfilled' && dashResult.value.ok) {
+        setDashboardData(await dashResult.value.json());
       }
+
+      if (reportsResult.status !== 'fulfilled') {
+        setGlobalError('Unable to reach reporting service.');
+        return;
+      }
+
+      const reportsRes = reportsResult.value;
+      if (!reportsRes.ok) {
+        const errBody = await reportsRes.json().catch(() => ({}));
+        setGlobalError(errBody.error || `Reporting unavailable (HTTP ${reportsRes.status}).`);
+        return;
+      }
+
+      const data = await reportsRes.json();
+      const errs: { financial?: string; production?: string; inventory?: string } = {};
+
+      if (data.financial?.authorized && !data.financial?.error) {
+        setFinanceData(data.financial);
+      } else {
+        setFinanceData(null);
+        errs.financial = data.financial?.error || 'Financial report unavailable.';
+      }
+
+      if (data.production?.authorized && !data.production?.error) {
+        setProductionData(data.production);
+      } else {
+        setProductionData(null);
+        errs.production = data.production?.error || 'Production report unavailable.';
+      }
+
+      if (data.inventory?.authorized && !data.inventory?.error) {
+        setInventoryData(data.inventory);
+      } else {
+        setInventoryData(null);
+        errs.inventory = data.inventory?.error || 'Inventory report unavailable.';
+      }
+
+      setSectionErrors(errs);
+    } catch (e) {
+      console.error('Failed to load reports telemetry', e);
+      setGlobalError('Unexpected error while loading reports.');
+    } finally {
+      setLoading(false);
     }
-    loadAllData();
+  }
+
+  useEffect(() => {
+    loadAllData('', '');
   }, []);
 
   const handleExport = (format: string) => {
@@ -604,17 +651,37 @@ export default function ReportsPage() {
             Comprehensive analytics across finance, production, and inventory with AI-generated summaries.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            aria-label="Start date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+          />
+          <input
+            type="date"
+            aria-label="End date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"
+          />
+          <button
+            onClick={() => loadAllData(startDate, endDate)}
+            className="rounded-xl border border-border bg-secondary px-3.5 py-2 text-xs font-semibold hover:bg-secondary/70 transition-colors cursor-pointer"
+          >
+            Apply Filter
+          </button>
           <button
             onClick={() => handleExport('csv')}
-            disabled={generating}
+            disabled={generating || Boolean(sectionErrors[activeReport]) || Boolean(globalError)}
             className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2.5 text-xs font-semibold hover:bg-secondary/40 transition-colors cursor-pointer disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" /> Export CSV
           </button>
           <button
             onClick={() => handleExport('pdf')}
-            disabled={generating}
+            disabled={generating || Boolean(sectionErrors[activeReport]) || Boolean(globalError)}
             className="flex items-center gap-1.5 rounded-xl bg-primary text-primary-foreground font-semibold px-4 py-2.5 text-xs hover:scale-[1.02] hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
           >
             {generating ? <Activity className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -622,6 +689,18 @@ export default function ReportsPage() {
           </button>
         </div>
       </div>
+
+      {globalError && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-300">
+          {globalError}
+        </div>
+      )}
+
+      {!globalError && sectionErrors[activeReport] && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-300">
+          {sectionErrors[activeReport]}
+        </div>
+      )}
 
       {/* Report Selector Tabs */}
       <div className="flex gap-2">

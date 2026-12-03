@@ -133,6 +133,7 @@ async function runWorkflowVerification() {
       status: 'Present',
     },
   });
+  global.__wfCreatedAttId = att.id;
   assert(att.workingHours === 9.0, 'Workflow 8: Attendance clock-in and working hours calculated correctly (9.0 hrs)');
   assert(att.overtimeHours === 0.5, 'Workflow 9: Overtime hours tracked correctly (0.5 hrs)');
 
@@ -276,5 +277,31 @@ runWorkflowVerification()
     process.exit(1);
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    try {
+      if (global.__wfCreatedAttId) {
+        await prisma.attendance.delete({ where: { id: global.__wfCreatedAttId } }).catch(() => {});
+      }
+      const createdUsers = await prisma.user.findMany({
+        where: { email: { startsWith: 'test.onboard.' } },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { id: true, employeeId: true },
+      });
+      for (const u of createdUsers) {
+        if (u.employeeId) {
+          await prisma.payslip.deleteMany({ where: { employeeId: u.employeeId } }).catch(() => {});
+          await prisma.leaveRequest.deleteMany({ where: { employeeId: u.employeeId } }).catch(() => {});
+          await prisma.leaveBalance.deleteMany({ where: { employeeId: u.employeeId } }).catch(() => {});
+          await prisma.attendanceCorrection.deleteMany({ where: { employeeId: u.employeeId } }).catch(() => {});
+          await prisma.attendance.deleteMany({ where: { employeeId: u.employeeId } }).catch(() => {});
+          await prisma.invitation.deleteMany({ where: { employeeId: u.employeeId } }).catch(() => {});
+        }
+        await prisma.user.delete({ where: { id: u.id } }).catch(() => {});
+        if (u.employeeId) {
+          await prisma.employee.delete({ where: { id: u.employeeId } }).catch(() => {});
+        }
+      }
+    } finally {
+      await prisma.$disconnect();
+    }
   });

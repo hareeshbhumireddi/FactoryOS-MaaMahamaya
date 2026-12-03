@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSession, checkRole } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
 
 export async function GET(req: NextRequest) {
   try {
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
     const { action } = body; // "createBOM" or "createOrder" or "updateStatus"
 
     if (action === 'createBOM') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Manager', 'Production'])) {
+      if (!hasPermission(session.role, 'production:manage')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { productId, name, items } = body; // items: Array<{ rawMaterialId: string, quantity: number }>
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'createOrder') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Manager', 'Production'])) {
+      if (!hasPermission(session.role, 'production:manage') && !hasPermission(session.role, 'production:update')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { productId, bomId, machineId, quantity } = body;
@@ -239,7 +240,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'updateStatus') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Manager', 'Production'])) {
+      if (!hasPermission(session.role, 'production:manage') && !hasPermission(session.role, 'production:update')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { orderId, status } = body; // "Completed", "Cancelled"
@@ -261,14 +262,21 @@ export async function POST(req: NextRequest) {
         });
 
         if (!existingOrder) throw new Error('Order not found');
+        if (existingOrder.status === 'Completed' || existingOrder.status === 'Cancelled') {
+          throw new Error(`CONFLICT: Production order is already ${existingOrder.status}.`);
+        }
 
-        const updatedOrder = await tx.productionOrder.update({
-          where: { id: orderId },
+        const claim = await tx.productionOrder.updateMany({
+          where: { id: orderId, companyId, status: existingOrder.status },
           data: {
             status,
             endDate: status === 'Completed' ? new Date() : null,
           },
         });
+        if (claim.count !== 1) {
+          throw new Error('CONFLICT: Production order was already updated.');
+        }
+        const updatedOrder = await tx.productionOrder.findUnique({ where: { id: orderId } });
 
         if (status === 'Cancelled' && existingOrder.status === 'InProgress') {
           // Find default warehouse
@@ -371,6 +379,9 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error('Production execution error:', error);
     const message = error instanceof Error ? error.message : 'Internal server error';
+    if (message.startsWith('CONFLICT:')) {
+      return NextResponse.json({ error: message.replace('CONFLICT: ', '') }, { status: 409 });
+    }
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

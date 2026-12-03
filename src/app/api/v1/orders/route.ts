@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSession, checkRole } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!hasPermission(session.role, 'finance:view') && !hasPermission(session.role, 'inventory:view')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     const [purchaseOrders, salesOrders] = await Promise.all([
       db.purchaseOrder.findMany({
@@ -43,7 +47,7 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    if (!checkRole(session.role, ['Owner', 'Admin', 'Manager', 'Sales'])) {
+    if (!hasPermission(session.role, 'finance:manage') && !hasPermission(session.role, 'inventory:manage')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

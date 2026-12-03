@@ -85,6 +85,9 @@ model Company {
   inventoryReservations   InventoryReservation[]
   operationalAlerts       OperationalAlert[]
   shiftHandovers          ShiftHandover[]
+  siteLocations           SiteLocation[]
+  employeeDocuments       EmployeeDocument[]
+  attendanceAuditLogs     AttendanceAuditLog[]
 }
 
 model User {
@@ -118,6 +121,8 @@ model User {
   requestedApprovals  ApprovalRequest[]    @relation("Requester")
   notifications       Notification[]
   passwordResetTokens PasswordResetToken[]
+  uploadedEmployeeDocs EmployeeDocument[] @relation("UploadedEmployeeDocs")
+  verifiedEmployeeDocs EmployeeDocument[] @relation("VerifiedEmployeeDocs")
 }
 
 model Department {
@@ -227,6 +232,12 @@ model Employee {
   department               String?
   role                     String?
   salary                   Float     @default(0.0)
+  photoStorageKey          String?
+  photoUrl                 String?
+  siteLocationId           String?
+  qrVerificationToken    String?   @unique
+  qrVerificationUpdatedAt DateTime?
+  qrVerificationExpiresAt DateTime?
   createdAt                DateTime  @default(now())
   updatedAt                DateTime  @updatedAt
   deletedAt                DateTime?
@@ -240,10 +251,13 @@ model Employee {
   reportingManager        Employee?              @relation("ManagerSubordinates", fields: [reportingManagerId], references: [id])
   subordinates            Employee[]             @relation("ManagerSubordinates")
   shift                   Shift?                 @relation(fields: [shiftId], references: [id])
+  siteLocation            SiteLocation?          @relation(fields: [siteLocationId], references: [id])
   attendance              Attendance[]
   leaveRequests           LeaveRequest[]
   leaveBalances           LeaveBalance[]
   attendanceCorrections   AttendanceCorrection[]
+  attendanceAuditLogs     AttendanceAuditLog[]
+  documents               EmployeeDocument[]
   payslips                Payslip[]
   invitations             Invitation[]
   assignedMaintenance     MaintenanceLog[]       @relation("TechnicianMaintenance")
@@ -253,47 +267,154 @@ model Employee {
   interviews              Interview[]
 }
 
-model Attendance {
+model SiteLocation {
   id                    String    @id @default(uuid())
-  employeeId            String
-  shiftId               String?
-  date                  DateTime
-  status                String    @default("Present")
-  clockIn               DateTime?
-  clockOut              DateTime?
-  workingHours          Float     @default(0.0)
-  overtimeHours         Float     @default(0.0)
-  lateMinutes           Int       @default(0)
-  earlyDepartureMinutes Int       @default(0)
-  notes                 String?
-  verifiedBy            String?
+  companyId             String
+  name                  String
+  code                  String
+  address               String?
+  latitude              Float
+  longitude             Float
+  geofenceRadiusMeters  Int       @default(200)
+  maxGpsAccuracyMeters  Int       @default(150)
+  outsideGeofencePolicy String    @default("FLAG_FOR_REVIEW")
+  qrToken               String?   @unique
+  qrVerificationMode    String    @default("OPTIONAL") // DISABLED, OPTIONAL, REQUIRED
+  qrRotatedAt           DateTime?
+  qrExpiresAt           DateTime?
+  status                String    @default("Active")
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
   deletedAt             DateTime?
 
+  company     Company      @relation(fields: [companyId], references: [id])
+  employees   Employee[]
+  attendances Attendance[]
+
+  @@unique([companyId, code])
+}
+
+model EmployeeDocument {
+  id                 String    @id @default(uuid())
+  companyId          String
+  employeeId         String
+  uploadedById       String
+  category           String
+  title              String
+  description        String?
+  originalName       String
+  storageKey         String    @unique
+  mimeType           String    @default("application/pdf")
+  sizeBytes          Int
+  verificationStatus String    @default("Pending Verification")
+  verifiedById       String?
+  verifiedAt         DateTime?
+  verificationNotes  String?
+  expiryDate         DateTime?
+  isConfidential     Boolean   @default(false)
+  version            Int       @default(1)
+  replacedById       String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  company    Company  @relation(fields: [companyId], references: [id])
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation("UploadedEmployeeDocs", fields: [uploadedById], references: [id])
+  verifiedBy User?    @relation("VerifiedEmployeeDocs", fields: [verifiedById], references: [id])
+
+  @@index([companyId, employeeId, createdAt])
+  @@index([companyId, category])
+}
+
+model Attendance {
+  id                     String    @id @default(uuid())
+  employeeId             String
+  shiftId                String?
+  siteLocationId         String?
+  date                   DateTime
+  status                 String    @default("Present")
+  verificationStatus     String    @default("Verified")
+  verificationReason     String?
+  clockIn                DateTime?
+  clockOut               DateTime?
+  workingHours           Float     @default(0.0)
+  overtimeHours          Float     @default(0.0)
+  lateMinutes            Int       @default(0)
+  earlyDepartureMinutes  Int       @default(0)
+  checkInLat             Float?
+  checkInLng             Float?
+  checkInAccuracyMeters  Float?
+  checkInDistanceMeters  Float?
+  checkOutLat            Float?
+  checkOutLng            Float?
+  checkOutAccuracyMeters Float?
+  checkOutDistanceMeters Float?
+  checkOutVerificationStatus String?
+  siteQrVerified         Boolean   @default(false)
+  clientTimestamp        DateTime?
+  anomalousFlag          Boolean   @default(false)
+  attendanceSource       String    @default("Web")
+  notes                  String?
+  verifiedBy             String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  deletedAt              DateTime?
+
   // Relations
-  employee Employee @relation(fields: [employeeId], references: [id])
-  shift    Shift?   @relation(fields: [shiftId], references: [id])
+  employee     Employee             @relation(fields: [employeeId], references: [id])
+  shift        Shift?               @relation(fields: [shiftId], references: [id])
+  siteLocation SiteLocation?        @relation(fields: [siteLocationId], references: [id])
+  auditLogs    AttendanceAuditLog[]
 }
 
 model AttendanceCorrection {
-  id                String    @id @default(uuid())
-  companyId         String
-  employeeId        String
-  attendanceDate    DateTime
-  requestedClockIn  DateTime?
-  requestedClockOut DateTime?
-  reason            String
-  status            String    @default("Pending")
-  reviewedById      String?
-  reviewedAt        DateTime?
-  reviewNotes       String?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                 String    @id @default(uuid())
+  companyId          String
+  employeeId         String
+  attendanceId       String?
+  attendanceDate     DateTime
+  requestedClockIn   DateTime?
+  requestedClockOut  DateTime?
+  requestedStatus    String    @default("Present")
+  reason             String
+  supportingEvidence String?
+  status             String    @default("Pending")
+  reviewedById       String?
+  reviewedByRole     String?
+  reviewedAt         DateTime?
+  reviewNotes        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   // Relations
   company  Company  @relation(fields: [companyId], references: [id])
   employee Employee @relation(fields: [employeeId], references: [id])
+}
+
+model AttendanceAuditLog {
+  id                  String   @id @default(uuid())
+  companyId           String
+  attendanceId        String?
+  employeeId          String
+  correctionRequestId String?
+  action              String
+  originalValues      String?
+  newValues           String?
+  modifiedById        String
+  modifiedByName      String
+  modifiedByRole      String
+  reason              String?
+  approvalDetails     String?
+  verificationStatus  String?
+  createdAt           DateTime @default(now())
+
+  company    Company     @relation(fields: [companyId], references: [id])
+  attendance Attendance? @relation(fields: [attendanceId], references: [id])
+  employee   Employee    @relation(fields: [employeeId], references: [id])
+
+  @@index([companyId, employeeId, createdAt])
+  @@index([attendanceId])
 }
 
 model LeaveType {
@@ -336,22 +457,27 @@ model LeaveBalance {
 }
 
 model LeaveRequest {
-  id            String    @id @default(uuid())
-  companyId     String
-  employeeId    String
-  leaveTypeId   String
-  startDate     DateTime
-  endDate       DateTime
-  totalDays     Float
-  reason        String
-  status        String    @default("Pending")
-  reviewedById  String?
-  reviewedAt    DateTime?
-  reviewRemarks String?
-  documentUrl   String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  deletedAt     DateTime?
+  id                String    @id @default(uuid())
+  companyId         String
+  employeeId        String
+  leaveTypeId       String
+  startDate         DateTime
+  endDate           DateTime
+  totalDays         Float
+  approvedStartDate DateTime?
+  approvedEndDate   DateTime?
+  approvedDays      Float?
+  reason            String
+  status            String    @default("Pending")
+  reviewedById      String?
+  reviewedByName    String?
+  reviewedAt        DateTime?
+  decisionReason    String?
+  reviewRemarks     String?
+  documentUrl       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
 
   // Relations
   company   Company   @relation(fields: [companyId], references: [id])
@@ -432,12 +558,18 @@ model JobOpening {
   title           String
   code            String?
   description     String
+  responsibilities String?
   requirements    String?
+  skills          String?
+  qualification   String?
+  jobType         String    @default("Full-Time")
+  experienceLevel String    @default("Mid-Level")
   vacancies       Int       @default(1)
   experienceYears Float     @default(0.0)
-  location        String    @default("Main Plant, Maa Mahamaya")
+  location        String    @default("R.G. Peta Village, L. Kota Mandal, Vizianagaram, AP")
   status          String    @default("Published")
   closingDate     DateTime?
+  createdById     String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
@@ -450,31 +582,58 @@ model JobOpening {
 }
 
 model Candidate {
-  id                 String    @id @default(uuid())
-  companyId          String
-  jobOpeningId       String?
-  fullName           String
-  email              String
-  phone              String
-  currentCompany     String?
-  currentDesignation String?
-  experienceYears    Float     @default(0.0)
-  expectedSalary     Float?
-  resumeUrl          String?
-  resumeFileName     String?
-  status             String    @default("Applied")
-  rating             Float     @default(0.0)
-  notes              String?
-  appliedAt          DateTime  @default(now())
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-  deletedAt          DateTime?
+  id                   String    @id @default(uuid())
+  companyId            String
+  jobOpeningId         String?
+  referenceNumber      String?   @unique
+  fullName             String
+  email                String
+  phone                String
+  highestQualification String?
+  currentLocation      String?
+  currentCompany       String?
+  currentDesignation   String?
+  noticePeriod         String?
+  linkedinUrl          String?
+  portfolioUrl         String?
+  coverLetter          String?
+  additionalInfo       String?
+  consentGiven         Boolean   @default(false)
+  assignedToId         String?
+  assignedHrName       String?
+  nextAction           String?
+  skills               String?
+  educationDetails     String?
+  workExperience       String?
+  experienceYears      Float     @default(0.0)
+  expectedSalary       Float?
+  resumeUrl            String?
+  resumeFileName       String?
+  status               String    @default("Application Submitted")
+  rating               Float     @default(0.0)
+  notes                String?
+  rejectionCategory    String?
+  rejectionReason      String?
+  internalHrRemarks    String?
+  rejectedAt           DateTime?
+  rejectedById         String?
+  rejectedByName       String?
+  hiredEmployeeId      String?
+  offerSentAt          DateTime?
+  offerRespondedAt     DateTime?
+  appliedAt            DateTime  @default(now())
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  deletedAt            DateTime?
 
   // Relations
-  company    Company             @relation(fields: [companyId], references: [id])
-  jobOpening JobOpening?         @relation(fields: [jobOpeningId], references: [id])
-  interviews Interview[]
-  documents  CandidateDocument[]
+  company        Company                  @relation(fields: [companyId], references: [id])
+  jobOpening     JobOpening?              @relation(fields: [jobOpeningId], references: [id])
+  interviews     Interview[]
+  documents      CandidateDocument[]
+  statusHistory  CandidateStatusHistory[]
+  notifications  CandidateNotification[]
+  trackingTokens CandidateTrackingToken[]
 }
 
 model CandidateDocument {
@@ -496,27 +655,97 @@ model CandidateDocument {
 }
 
 model Interview {
-  id              String   @id @default(uuid())
-  companyId       String
-  candidateId     String
-  jobOpeningId    String?
-  interviewerId   String?
-  title           String
-  scheduledAt     DateTime
-  durationMinutes Int      @default(45)
-  roundNumber     Int      @default(1)
-  status          String   @default("Scheduled")
-  feedback        String?
-  rating          Float    @default(0.0)
-  recommendation  String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                    String   @id @default(uuid())
+  companyId             String
+  candidateId           String
+  jobOpeningId          String?
+  interviewerId         String?
+  interviewerName       String?
+  departmentName        String?
+  title                 String
+  interviewType         String   @default("In-Person")
+  locationOrLink        String?
+  candidateInstructions String?
+  internalNotes         String?
+  scheduledAt           DateTime
+  durationMinutes       Int      @default(45)
+  roundNumber           Int      @default(1)
+  status                String   @default("Scheduled")
+  feedback              String?
+  technicalRating       Float?
+  communicationRating   Float?
+  experienceRating      Float?
+  rating                Float    @default(0.0)
+  strengths             String?
+  areasForImprovement   String?
+  recommendation        String?
+  rescheduleReason      String?
+  cancellationReason    String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   // Relations
   company     Company     @relation(fields: [companyId], references: [id])
   candidate   Candidate   @relation(fields: [candidateId], references: [id])
   jobOpening  JobOpening? @relation(fields: [jobOpeningId], references: [id])
   interviewer Employee?   @relation(fields: [interviewerId], references: [id])
+}
+
+model CandidateStatusHistory {
+  id             String   @id @default(uuid())
+  companyId      String
+  candidateId    String
+  previousStatus String?
+  newStatus      String
+  changedById    String?
+  changedByName  String?
+  reason         String?
+  remarks        String?
+  referenceType  String?
+  referenceId    String?
+  createdAt      DateTime @default(now())
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, candidateId, createdAt])
+}
+
+model CandidateNotification {
+  id             String    @id @default(uuid())
+  companyId      String
+  candidateId    String
+  eventType      String
+  channel        String    @default("email")
+  recipient      String
+  subject        String
+  message        String
+  provider       String    @default("none")
+  deliveryStatus String    @default("unconfigured") // unconfigured, pending, sent, failed
+  sentAt         DateTime?
+  failureReason  String?
+  retryCount     Int       @default(0)
+  idempotencyKey String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, candidateId, createdAt])
+}
+
+model CandidateTrackingToken {
+  id             String    @id @default(uuid())
+  companyId      String
+  candidateId    String
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, candidateId])
 }
 
 model Category {

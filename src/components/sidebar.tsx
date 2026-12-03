@@ -13,7 +13,6 @@ import {
   Cpu,
   BarChart3,
   Settings,
-  Users2,
   ShoppingCart,
   Scan,
   UserCheck,
@@ -32,11 +31,18 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { FactoryOSLogo } from '@/components/factoryos-logo';
+import { normalizeRole } from '@/lib/permissions';
+
+interface SidebarUser {
+  name?: string;
+  email?: string;
+  role?: string;
+}
 
 export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<SidebarUser | null>(null);
   const [currentHash, setCurrentHash] = useState('');
 
   useEffect(() => {
@@ -80,10 +86,10 @@ export default function Sidebar() {
     }
   };
 
-  const role = user?.role || 'Company Admin';
+  const role = normalizeRole(user?.role || 'Company Admin');
 
   // Role-specific navigation items
-  let navItems: { name: string; href: string; icon: any }[] = [];
+  let navItems: { name: string; href: string; icon: React.ComponentType<{ className?: string }> }[] = [];
 
   if (role === 'Employee') {
     navItems = [
@@ -92,6 +98,8 @@ export default function Sidebar() {
       { name: 'Leave Portal', href: '/app/portal#leaves', icon: ClipboardList },
       { name: 'Salary & Payslips', href: '/app/portal#salary', icon: DollarSign },
       { name: 'Assigned Tasks', href: '/app/portal#tasks', icon: CheckSquare },
+      { name: 'Digital ID Card', href: '/app/portal#id-card', icon: UserCheck },
+      { name: 'My Documents', href: '/app/portal#documents', icon: FileText },
       { name: 'My Profile', href: '/app/portal#profile', icon: Users },
     ];
   } else if (role === 'Supervisor') {
@@ -105,6 +113,7 @@ export default function Sidebar() {
       { name: 'Inventory & Stock', href: '/app/inventory', icon: Archive },
       { name: 'Team Shift Log', href: '/app/supervisor#attendance', icon: Clock },
       { name: 'Safety Incident Logger', href: '/app/supervisor#safety', icon: ShieldAlert },
+      { name: 'My Attendance & Leave', href: '/app/portal', icon: Clock },
     ];
   } else if (role === 'Department Manager') {
     navItems = [
@@ -120,10 +129,12 @@ export default function Sidebar() {
       { name: 'Machinery Assets', href: '/app/machines', icon: Cpu },
       { name: 'Inventory Requests', href: '/app/inventory', icon: Archive },
       { name: 'Reports', href: '/app/reports', icon: BarChart3 },
+      { name: 'My Attendance & Leave', href: '/app/portal', icon: Clock },
     ];
   } else if (role === 'HR Admin') {
     navItems = [
       { name: 'HRMS Center', href: '/app/hrms', icon: UserCheck },
+      { name: 'My Attendance & Leave', href: '/app/portal', icon: Clock },
       { name: 'Employee Directory', href: '/app/employees', icon: Users },
       { name: 'Recruitment Pipeline', href: '/app/hrms#recruitment', icon: Briefcase },
       { name: 'Candidates & Resumes', href: '/app/hrms#candidates', icon: FileText },
@@ -146,6 +157,7 @@ export default function Sidebar() {
       { name: 'Production & BOM', href: '/app/production', icon: ClipboardList },
       { name: 'Machinery & Health', href: '/app/machines', icon: Cpu },
       { name: 'HRMS & Recruitment', href: '/app/hrms', icon: UserCheck },
+      { name: 'My Attendance & Leave', href: '/app/portal', icon: Clock },
       { name: 'Employee Directory', href: '/app/employees', icon: Users },
       { name: 'Finance & Invoices', href: '/app/finance', icon: Receipt },
       { name: 'Sales & Purchases', href: '/app/orders', icon: ShoppingCart },

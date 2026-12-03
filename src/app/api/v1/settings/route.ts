@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { db } from '@/lib/db';
-import { getSession, hashPassword } from '@/lib/auth';
+import { getSession, hashPassword, normalizeRole } from '@/lib/auth';
+import { getVaultDiagnostics } from '@/lib/employee-documents';
+import { isHrOrAdminRole } from '@/lib/hrms-access';
+import { hasPermission } from '@/lib/permissions';
+import { sendTransactionalEmail } from '@/lib/email';
 
 export async function GET(req: NextRequest) {
   try {
@@ -34,7 +39,28 @@ export async function GET(req: NextRequest) {
       where: { companyId },
     });
 
-    return NextResponse.json({ company, members, settings });
+    const isAdminOrHr = isHrOrAdminRole(session.role);
+    const vaultDiagnostics = isAdminOrHr ? getVaultDiagnostics() : undefined;
+
+    // Explicit allowlisted DTO — never expose company member directory to non-admin roles
+    const safeCompany = isAdminOrHr
+      ? company
+      : company
+        ? {
+            id: company.id,
+            name: company.name,
+            code: company.code,
+            industryType: company.industryType,
+            plantLocation: company.plantLocation,
+          }
+        : null;
+
+    return NextResponse.json({
+      company: safeCompany,
+      members: isAdminOrHr ? members : [],
+      settings: isAdminOrHr ? settings : [],
+      ...(vaultDiagnostics ? { vaultDiagnostics } : {}),
+    });
   } catch (error) {
     console.error('Settings GET failure:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
@@ -52,9 +78,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { action } = body;
 
-    // Reject non-Owners/Admins from executing modifications
-    if (session.role !== 'Owner' && session.role !== 'Admin') {
-      return NextResponse.json({ error: 'Forbidden. Owner or Admin permissions required.' }, { status: 403 });
+    // Require canonical company management permissions (Super Admin, Company Admin, Owner)
+    if (!hasPermission(session.role, 'company:manage')) {
+      return NextResponse.json({ error: 'Forbidden. Company administrator permissions required.' }, { status: 403 });
     }
 
     if (action === 'updateCompany') {
@@ -90,67 +116,128 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'inviteUser') {
-      const { name, email, role, password } = body;
+      const { name, email, role = 'Employee', departmentId, designationId } = body;
 
-      if (!name || !email || !role || !password) {
-        return NextResponse.json({ error: 'All fields are required' }, { status: 400 });
+      if (!name || typeof name !== 'string' || !name.trim() || !email || typeof email !== 'string') {
+        return NextResponse.json({ error: 'Full name and email are required.' }, { status: 400 });
       }
 
-      // Password strength: minimum 8 characters (mirrors registration policy)
-      if (password.length < 8) {
-        return NextResponse.json({ error: 'Password must be at least 8 characters long' }, { status: 400 });
+      const normalizedEmail = email.toLowerCase().trim();
+      const targetRole = normalizeRole(role);
+      const allowedTargetRoles = [
+        'Super Admin',
+        'Company Admin',
+        'HR Admin',
+        'Department Manager',
+        'Supervisor',
+        'Employee',
+      ];
+      if (!allowedTargetRoles.includes(targetRole)) {
+        return NextResponse.json({ error: 'Invalid canonical role specified.' }, { status: 400 });
       }
 
-      // Role sanity check — prevent arbitrary role injection
-      const allowedRoles = ['Admin', 'Manager', 'Accountant', 'Production', 'Warehouse', 'Sales', 'Viewer'];
-      if (!allowedRoles.includes(role)) {
-        return NextResponse.json({ error: 'Invalid role specified' }, { status: 400 });
+      // Privilege escalation check: only Super Admin / Owner may assign Super Admin
+      const callerNorm = normalizeRole(session.role);
+      if (targetRole === 'Super Admin' && session.role !== 'Super Admin' && session.role !== 'Owner' && callerNorm !== 'Super Admin') {
+        return NextResponse.json({ error: 'Forbidden: Only Super Admin can assign Super Admin privileges.' }, { status: 403 });
       }
 
-      // Privilege escalation check: Admins cannot assign Admin roles
-      if (role === 'Admin' && session.role !== 'Owner') {
-        return NextResponse.json({ error: 'Only Owners can invite users with the Admin role' }, { status: 403 });
+      const [existingUser, existingEmployee] = await Promise.all([
+        db.user.findFirst({ where: { email: normalizedEmail, deletedAt: null } }),
+        db.employee.findFirst({ where: { companyId, workEmail: normalizedEmail, deletedAt: null } }),
+      ]);
+
+      if (existingUser || existingEmployee) {
+        return NextResponse.json({ error: 'Email is already registered in this workspace.' }, { status: 400 });
       }
 
-      const existingUser = await db.user.findFirst({
-        where: { email: email.toLowerCase().trim(), deletedAt: null },
+      const empCount = await db.employee.count({ where: { companyId } });
+      const employeeCode = `MMA-EMP-${String(empCount + 1).padStart(3, '0')}`;
+      const token = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const placeholderHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
+
+      const nameParts = name.trim().split(/\s+/);
+      const firstName = nameParts[0] || name.trim();
+      const lastName = nameParts.slice(1).join(' ') || '-';
+
+      const created = await db.$transaction(async (tx) => {
+        const employee = await tx.employee.create({
+          data: {
+            companyId,
+            employeeCode,
+            firstName,
+            lastName,
+            fullName: name.trim(),
+            workEmail: normalizedEmail,
+            status: 'Active',
+            departmentId: departmentId || null,
+            designationId: designationId || null,
+          },
+        });
+
+        const user = await tx.user.create({
+          data: {
+            companyId,
+            email: normalizedEmail,
+            passwordHash: placeholderHash,
+            name: name.trim(),
+            role: targetRole,
+            isActive: 'false',
+            employeeId: employee.id,
+          },
+        });
+
+        const invitation = await tx.invitation.create({
+          data: {
+            companyId,
+            employeeId: employee.id,
+            email: normalizedEmail,
+            role: targetRole,
+            token,
+            status: 'Pending',
+            expiresAt,
+            createdById: session.userId,
+          },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            companyId,
+            userId: session.userId,
+            action: 'Invite User',
+            entity: 'User',
+            entityId: user.id,
+            details: `Created linked Employee (${employeeCode}) and single-use invitation for ${name.trim()} (${targetRole})`,
+          },
+        });
+
+        return { employee, user, invitation };
       });
 
-      if (existingUser) {
-        return NextResponse.json({ error: 'Email already registered' }, { status: 400 });
-      }
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+      const activationUrl = `/activate?token=${token}`;
+      const emailResult = await sendTransactionalEmail({
+        to: normalizedEmail,
+        subject: 'Activate Your FactoryOS Account — Maa Mahamaya Industries Limited',
+        text: `Hello ${name.trim()}, you have been invited to FactoryOS as ${targetRole}. Activate your account at ${appUrl}${activationUrl}`,
+        html: `<p>Hello <strong>${name.trim()}</strong>,</p><p>You have been invited to FactoryOS as <strong>${targetRole}</strong>.</p><p><a href="${appUrl}${activationUrl}">Activate Your Account</a> (valid for 7 days)</p>`,
+      });
 
-      const passwordHash = await hashPassword(password);
-
-      const user = await db.user.create({
-        data: {
-          companyId,
-          email: email.toLowerCase().trim(),
-          passwordHash,
-          name,
-          role,
+      return NextResponse.json(
+        {
+          id: created.user.id,
+          name: created.user.name,
+          email: created.user.email,
+          role: created.user.role,
+          employeeCode: created.employee.employeeCode,
+          activationUrl,
+          emailSent: emailResult.sent,
+          emailConfigured: emailResult.configured,
+          createdAt: created.user.createdAt,
         },
-      });
-
-      // Audit Log
-      await db.auditLog.create({
-        data: {
-          companyId,
-          userId: session.userId,
-          action: 'Invite User',
-          entity: 'User',
-          entityId: user.id,
-          details: `Created user ${name} with role ${role}`,
-        },
-      });
-
-      return NextResponse.json({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        createdAt: user.createdAt,
-      }, { status: 201 });
+        { status: 201 },
+      );
     }
 
     if (action === 'updateInvoiceLayout') {

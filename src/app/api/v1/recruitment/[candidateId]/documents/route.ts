@@ -4,15 +4,17 @@ import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import {
+  VaultEncryptionUnavailableError,
+  candidateDocumentsRoot,
+  encryptVaultBytesIfConfigured,
+  resolveSafeStoragePath,
+} from '@/lib/employee-documents';
 
 export const runtime = 'nodejs';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ALLOWED_ROLES = ['Super Admin', 'Company Admin', 'HR Admin', 'Owner', 'Admin'];
-
-function documentRoot() {
-  return path.resolve(/*turbopackIgnore: true*/ process.env.CANDIDATE_DOCUMENTS_DIR || path.join(process.cwd(), 'private', 'candidate-documents'));
-}
 
 export async function POST(
   req: NextRequest,
@@ -55,10 +57,24 @@ export async function POST(
     }
 
     const storageKey = `${randomUUID()}.pdf`;
-    const root = documentRoot();
-    const filePath = path.join(root, storageKey);
+    const root = candidateDocumentsRoot();
+    const filePath = resolveSafeStoragePath(root, storageKey);
+    if (!filePath) {
+      return NextResponse.json({ error: 'Failed to resolve safe vault path.' }, { status: 500 });
+    }
+
+    let encoded: { data: Buffer; encrypted: boolean; keyId: string | null };
+    try {
+      encoded = encryptVaultBytesIfConfigured(bytes);
+    } catch (err) {
+      if (err instanceof VaultEncryptionUnavailableError) {
+        return NextResponse.json({ error: err.message }, { status: 503 });
+      }
+      throw err;
+    }
+
     await mkdir(root, { recursive: true });
-    await writeFile(filePath, bytes, { flag: 'wx', mode: 0o600 });
+    await writeFile(filePath, encoded.data, { flag: 'wx', mode: 0o600 });
 
     try {
       const document = await db.$transaction(async (tx) => {

@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
         totalPOs: purchaseOrders.length,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Procurement GET Error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -133,6 +133,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Requisition ID and status are required.' }, { status: 400 });
       }
 
+      // Verify tenant ownership before updating
+      const existingReq = await db.procurementRequisition.findFirst({
+        where: { id, companyId: session.companyId },
+      });
+      if (!existingReq) {
+        return NextResponse.json({ error: 'Requisition not found.' }, { status: 404 });
+      }
+
       const requisition = await db.procurementRequisition.update({
         where: { id },
         data: {
@@ -184,8 +192,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Quotation ID is required.' }, { status: 400 });
       }
 
-      const quotation = await db.supplierQuotation.findUnique({
-        where: { id },
+      const quotation = await db.supplierQuotation.findFirst({
+        where: { id, companyId: session.companyId },
         include: { requisition: true, supplier: true },
       });
 
@@ -193,104 +201,138 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Quotation not found.' }, { status: 404 });
       }
 
-      // Mark this quotation selected
-      if (quotation.requisitionId) {
-        await db.supplierQuotation.updateMany({
-          where: { requisitionId: quotation.requisitionId },
-          data: { status: 'Rejected' },
+      const { po } = await db.$transaction(async (tx) => {
+        if (quotation.requisitionId) {
+          await tx.supplierQuotation.updateMany({
+            where: { requisitionId: quotation.requisitionId, companyId: session.companyId },
+            data: { status: 'Rejected' },
+          });
+        }
+        await tx.supplierQuotation.update({
+          where: { id },
+          data: { status: 'Selected' },
         });
-      }
-      await db.supplierQuotation.update({
-        where: { id },
-        data: { status: 'Selected' },
-      });
 
-      let po = null;
-      if (generatePO && quotation.requisition) {
-        const poCount = await db.purchaseOrder.count({ where: { companyId: session.companyId } });
-        const poNumber = `PO-${new Date().getFullYear()}-${String(poCount + 1).padStart(4, '0')}`;
-        po = await db.purchaseOrder.create({
-          data: {
-            poNumber,
-            supplierId: quotation.supplierId,
-            totalAmount: quotation.totalAmount,
-            status: 'Issued',
-            companyId: session.companyId,
-            items: {
-              create: {
-                rawMaterialId: quotation.requisition.rawMaterialId,
-                quantity: quotation.requisition.requiredQty,
-                unitCost: quotation.unitPrice,
+        let createdPo = null;
+        if (generatePO && quotation.requisition) {
+          const poCount = await tx.purchaseOrder.count({ where: { companyId: session.companyId } });
+          const poNumber = `PO-${new Date().getFullYear()}-${String(poCount + 1).padStart(4, '0')}`;
+          createdPo = await tx.purchaseOrder.create({
+            data: {
+              poNumber,
+              supplierId: quotation.supplierId,
+              totalAmount: quotation.totalAmount,
+              status: 'Issued',
+              companyId: session.companyId,
+              items: {
+                create: {
+                  rawMaterialId: quotation.requisition.rawMaterialId,
+                  quantity: quotation.requisition.requiredQty,
+                  unitCost: quotation.unitPrice,
+                },
               },
             },
-          },
-        });
+          });
 
-        // Update requisition status to PO_Created
-        await db.procurementRequisition.update({
-          where: { id: quotation.requisition.id },
-          data: { status: 'PO_Created' },
-        });
-      }
+          await tx.procurementRequisition.update({
+            where: { id: quotation.requisition.id },
+            data: { status: 'PO_Created' },
+          });
+        }
+        return { po: createdPo };
+      });
 
       return NextResponse.json({ success: true, quotation, purchaseOrder: po });
     }
 
-    // Action 5: Create Goods Receipt Note (GRN) and auto-create MaterialBatch
+    // Action 5: Create Goods Receipt Note (GRN) and auto-create MaterialBatch atomically
     if (action === 'createGRN') {
       const { purchaseOrderId, supplierId, rawMaterialId, quantityReceived, deliveryChallanNo, invoiceNumber, notes } = body;
-      if (!supplierId || !rawMaterialId || !quantityReceived) {
-        return NextResponse.json({ error: 'Supplier, raw material, and quantity are required.' }, { status: 400 });
+      const qtyNum = Number(quantityReceived);
+      if (!supplierId || !rawMaterialId || !Number.isFinite(qtyNum) || qtyNum <= 0) {
+        return NextResponse.json({ error: 'Supplier, raw material, and positive quantity are required.' }, { status: 400 });
       }
 
-      const grnCount = await db.goodsReceiptNote.count({ where: { companyId: session.companyId } });
-      const grnNumber = `GRN-${new Date().getFullYear()}-${String(grnCount + 1).padStart(4, '0')}`;
+      const [supplier, rawMaterial] = await Promise.all([
+        db.supplier.findFirst({ where: { id: supplierId, companyId: session.companyId, deletedAt: null } }),
+        db.rawMaterial.findFirst({ where: { id: rawMaterialId, companyId: session.companyId, deletedAt: null } }),
+      ]);
+      if (!supplier || !rawMaterial) {
+        return NextResponse.json({ error: 'Supplier or raw material not found in tenant.' }, { status: 404 });
+      }
 
-      const grn = await db.goodsReceiptNote.create({
-        data: {
-          grnNumber,
-          purchaseOrderId: purchaseOrderId || null,
-          supplierId,
-          vehicleNumber: deliveryChallanNo || null,
-          invoiceNumber: invoiceNumber || null,
-          status: 'Completed',
-          notes: notes || null,
-          receivedById: session.userId,
-          companyId: session.companyId,
-        },
-      });
-
-      // Auto-create quarantine MaterialBatch for Quality Inspection
-      const batchCount = await db.materialBatch.count({ where: { companyId: session.companyId } });
-      const batchNumber = `MB-${new Date().getFullYear()}-${String(batchCount + 1).padStart(5, '0')}`;
-      const batch = await db.materialBatch.create({
-        data: {
-          batchNumber,
-          rawMaterialId,
-          supplierId,
-          grnId: grn.id,
-          receivedQty: Number(quantityReceived),
-          currentQty: Number(quantityReceived),
-          status: 'Quarantined',
-          inspectionStatus: 'Pending',
-          companyId: session.companyId,
-        },
-      });
-
-      // Update PO status if attached
       if (purchaseOrderId) {
-        await db.purchaseOrder.update({
-          where: { id: purchaseOrderId },
-          data: { status: 'Completed' },
+        const po = await db.purchaseOrder.findFirst({
+          where: { id: purchaseOrderId, companyId: session.companyId, deletedAt: null },
         });
+        if (!po) return NextResponse.json({ error: 'Purchase Order not found.' }, { status: 404 });
+        if (po.status === 'Completed') {
+          return NextResponse.json({ error: 'Purchase Order is already Completed.' }, { status: 409 });
+        }
       }
+
+      const { grn, batch } = await db.$transaction(async (tx) => {
+        const grnCount = await tx.goodsReceiptNote.count({ where: { companyId: session.companyId } });
+        const grnNumber = `GRN-${new Date().getFullYear()}-${String(grnCount + 1).padStart(4, '0')}`;
+
+        const createdGrn = await tx.goodsReceiptNote.create({
+          data: {
+            grnNumber,
+            purchaseOrderId: purchaseOrderId || null,
+            supplierId,
+            vehicleNumber: deliveryChallanNo || null,
+            invoiceNumber: invoiceNumber || null,
+            status: 'Completed',
+            notes: notes || null,
+            receivedById: session.userId,
+            companyId: session.companyId,
+          },
+        });
+
+        const batchCount = await tx.materialBatch.count({ where: { companyId: session.companyId } });
+        const batchNumber = `MB-${new Date().getFullYear()}-${String(batchCount + 1).padStart(5, '0')}`;
+        const createdBatch = await tx.materialBatch.create({
+          data: {
+            batchNumber,
+            rawMaterialId,
+            supplierId,
+            grnId: createdGrn.id,
+            receivedQty: qtyNum,
+            currentQty: qtyNum,
+            status: 'Quarantined',
+            inspectionStatus: 'Pending',
+            companyId: session.companyId,
+          },
+        });
+
+        if (purchaseOrderId) {
+          await tx.purchaseOrder.update({
+            where: { id: purchaseOrderId },
+            data: { status: 'Completed' },
+          });
+        }
+
+        await tx.auditLog.create({
+          data: {
+            companyId: session.companyId,
+            userId: session.userId,
+            action: 'Create GRN',
+            entity: 'GoodsReceiptNote',
+            entityId: createdGrn.id,
+            details: `Received ${qtyNum} ${rawMaterial.unit} of ${rawMaterial.name} -> Quarantined Batch ${batchNumber}`,
+          },
+        });
+
+        return { grn: createdGrn, batch: createdBatch };
+      });
 
       return NextResponse.json({ success: true, grn, batch });
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Procurement Action Error:', error);
-    return NextResponse.json({ error: error.message || 'Operation failed' }, { status: 500 });
+    const msg = error instanceof Error ? error.message : 'Operation failed';
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

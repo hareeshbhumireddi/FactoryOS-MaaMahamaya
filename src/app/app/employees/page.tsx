@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Users, Plus, UserCheck, UserX, IndianRupee, Calendar,
   X, ChevronLeft, ChevronRight, Clock, CheckCircle2, XCircle, AlertCircle, Coffee,
-  Search, Filter,
+  Search, Filter, ExternalLink, Award, QrCode, FileText,
 } from 'lucide-react';
 import { TableSkeleton } from '@/components/skeleton';
 
@@ -18,12 +19,23 @@ interface AttendanceRecord {
 
 interface Employee {
   id: string;
+  employeeCode?: string;
   name: string;
   email: string | null;
   phone: string | null;
   department: string;
   role: string | null;
   salary: number;
+  joiningDate?: string;
+  joiningDateFormatted?: string;
+  serviceDuration?: {
+    years: number;
+    months: number;
+    days: number;
+    label: string;
+    shortLabel: string;
+  };
+  siteLocation?: { id: string; name: string; code: string } | null;
   attendance?: AttendanceRecord[];
 }
 
@@ -45,10 +57,8 @@ function toLocalDateStr(date: Date) {
 
 function AttendanceCalendar({
   attendance,
-  employee,
 }: {
   attendance: AttendanceRecord[];
-  employee: Employee;
 }) {
   const today = new Date();
   const [viewMonth, setViewMonth] = useState(today.getMonth());
@@ -194,6 +204,7 @@ export default function EmployeesPage() {
   const [department, setDepartment] = useState('Production');
   const [role, setRole] = useState('');
   const [salary, setSalary] = useState('');
+  const [joiningDate, setJoiningDate] = useState(toLocalDateStr(new Date()));
 
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState('');
@@ -251,11 +262,20 @@ export default function EmployeesPage() {
       const res = await fetch('/api/v1/employees', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'createEmployee', name, email, phone, department, role, salary }),
+        body: JSON.stringify({
+          fullName: name,
+          workEmail: email,
+          phone,
+          department,
+          designationTitle: role,
+          basicSalary: salary,
+          joiningDate,
+        }),
       });
       if (res.ok) {
         setShowAddModal(false);
         setName(''); setEmail(''); setPhone(''); setRole(''); setSalary('');
+        setJoiningDate(toLocalDateStr(new Date()));
         loadEmployees();
       } else {
         const d = await res.json();
@@ -557,15 +577,18 @@ export default function EmployeesPage() {
         </div>
       ) : (
         <div className="rounded-2xl border border-border bg-card overflow-hidden">
+          <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-border bg-secondary/20 text-muted-foreground">
                 <th className="p-4 font-semibold">Employee</th>
                 <th className="p-4 font-semibold">Department</th>
+                <th className="p-4 font-semibold">Joined & Experience</th>
                 <th className="p-4 font-semibold">Contact</th>
                 <th className="p-4 font-semibold">Monthly Salary</th>
                 <th className="p-4 font-semibold">Status — {selectedDateLabel}</th>
                 <th className="p-4 font-semibold">Quick Mark</th>
+                <th className="p-4 font-semibold text-right">Profile</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -587,18 +610,34 @@ export default function EmployeesPage() {
                         </div>
                         <div>
                           <div className="font-semibold group-hover:underline">{emp.name}</div>
-                          <div className="text-[10px] text-muted-foreground">{emp.role || 'Staff'}</div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {emp.employeeCode ? `${emp.employeeCode} · ` : ''}{emp.role || 'Staff'}
+                          </div>
                         </div>
                       </button>
                     </td>
                     <td className="p-4">
                       <span className="rounded-lg bg-secondary px-2 py-0.5 text-[10px] font-bold">{emp.department}</span>
+                      {emp.siteLocation && (
+                        <div className="text-[10px] text-muted-foreground mt-1">{emp.siteLocation.code}</div>
+                      )}
+                    </td>
+                    <td className="p-4">
+                      <div className="font-medium text-foreground">{emp.joiningDateFormatted || '—'}</div>
+                      {emp.serviceDuration && (
+                        <span
+                          title={emp.serviceDuration.label}
+                          className="inline-flex items-center gap-1 rounded bg-emerald-500/10 text-emerald-500 px-1.5 py-0.5 text-[10px] font-semibold mt-0.5"
+                        >
+                          <Award className="h-2.5 w-2.5" /> {emp.serviceDuration.shortLabel}
+                        </span>
+                      )}
                     </td>
                     <td className="p-4 text-muted-foreground">
                       <div>{emp.email || '—'}</div>
                       <div className="text-[10px]">{emp.phone || '—'}</div>
                     </td>
-                    <td className="p-4 font-bold">₹{emp.salary.toLocaleString()}</td>
+                    <td className="p-4 font-bold">{typeof emp.salary === 'number' ? `₹${emp.salary.toLocaleString()}` : 'Restricted'}</td>
                     <td className="p-4">
                       {cfg ? (
                         <span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 text-[10px] font-bold ${cfg.bg} ${cfg.text}`}>
@@ -637,11 +676,20 @@ export default function EmployeesPage() {
                         })}
                       </div>
                     </td>
+                    <td className="p-4 text-right">
+                      <Link
+                        href={`/app/employees/${emp.id}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[10px] font-semibold text-primary hover:bg-secondary transition"
+                      >
+                        <ExternalLink className="h-3 w-3" /> Profile
+                      </Link>
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -680,20 +728,40 @@ export default function EmployeesPage() {
             {/* Employee Info strip */}
             <div className="px-5 py-3 border-b border-border grid grid-cols-2 gap-3 text-xs">
               <div>
+                <div className="text-[10px] text-muted-foreground">Joining Date</div>
+                <div className="font-medium">{selectedEmployee.joiningDateFormatted || '—'}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-muted-foreground">Service Experience</div>
+                <div className="font-semibold text-emerald-500">{selectedEmployee.serviceDuration?.label || '—'}</div>
+              </div>
+              <div>
                 <div className="text-[10px] text-muted-foreground">Email</div>
-                <div className="font-medium">{selectedEmployee.email || '—'}</div>
+                <div className="font-medium truncate">{selectedEmployee.email || '—'}</div>
               </div>
               <div>
                 <div className="text-[10px] text-muted-foreground">Phone</div>
                 <div className="font-medium">{selectedEmployee.phone || '—'}</div>
               </div>
-              <div>
-                <div className="text-[10px] text-muted-foreground">Monthly Salary</div>
-                <div className="font-bold text-sm">₹{selectedEmployee.salary.toLocaleString()}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-muted-foreground">Total Records</div>
-                <div className="font-bold text-sm">{empHistory.length} days</div>
+              <div className="col-span-2 flex flex-wrap gap-2 pt-1">
+                <Link
+                  href={`/app/employees/${selectedEmployee.id}`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-[10px] font-semibold text-primary-foreground"
+                >
+                  <ExternalLink className="h-3 w-3" /> Full Profile
+                </Link>
+                <Link
+                  href={`/app/employees/${selectedEmployee.id}#id-card`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-semibold"
+                >
+                  <QrCode className="h-3 w-3" /> Digital ID Card
+                </Link>
+                <Link
+                  href={`/app/employees/${selectedEmployee.id}#documents`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-semibold"
+                >
+                  <FileText className="h-3 w-3" /> Documents Vault
+                </Link>
               </div>
             </div>
 
@@ -704,7 +772,7 @@ export default function EmployeesPage() {
                   Loading attendance history…
                 </div>
               ) : (
-                <AttendanceCalendar attendance={empHistory} employee={selectedEmployee} />
+                <AttendanceCalendar attendance={empHistory} />
               )}
 
               {/* Recent history list */}
@@ -776,25 +844,30 @@ export default function EmployeesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-semibold">Email</label>
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="emp@company.com"
+                  <label className="font-semibold">Email *</label>
+                  <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="emp@company.com"
                     className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none" />
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold">Phone</label>
-                  <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+91 99999 00000"
+                  <label className="font-semibold">Joining Date *</label>
+                  <input required type="date" value={joiningDate} onChange={e => setJoiningDate(e.target.value)}
                     className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label className="font-semibold">Phone</label>
+                  <input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+91 99999"
+                    className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none" />
+                </div>
                 <div className="space-y-1">
                   <label className="font-semibold">Job Role / Title</label>
-                  <input value={role} onChange={e => setRole(e.target.value)} placeholder="e.g. SMT Operator"
+                  <input value={role} onChange={e => setRole(e.target.value)} placeholder="e.g. Operator"
                     className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none" />
                 </div>
                 <div className="space-y-1">
                   <label className="font-semibold">Monthly Salary (₹)</label>
-                  <input type="number" value={salary} onChange={e => setSalary(e.target.value)} placeholder="e.g. 28000"
+                  <input type="number" value={salary} onChange={e => setSalary(e.target.value)} placeholder="28000"
                     className="w-full h-9 border border-border rounded-xl bg-secondary/20 px-3 focus:outline-none" />
                 </div>
               </div>

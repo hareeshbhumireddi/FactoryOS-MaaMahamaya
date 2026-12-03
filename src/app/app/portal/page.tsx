@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Pagination from '@/components/hrms/Pagination';
 import {
   Clock,
   Calendar,
@@ -21,11 +22,19 @@ import {
   CreditCard,
   Printer,
   ChevronRight,
+  QrCode,
+  MapPin,
+  Award,
 } from 'lucide-react';
 import { printPayslip } from '@/lib/payslip-print';
+import { calculateServiceDuration, formatJoiningDate } from '@/lib/employee-lifecycle';
+import { DigitalIdCard } from '@/components/hrms/DigitalIdCard';
+import { EmployeeDocumentVault } from '@/components/hrms/EmployeeDocumentVault';
+import { AttendanceCorrectionPanel } from '@/components/hrms/AttendanceCorrectionPanel';
 
 export default function EmployeePortalPage() {
-  const [activeTab, setActiveTab] = useState<'attendance' | 'leaves' | 'salary' | 'tasks' | 'profile'>('attendance');
+  const [activeTab, setActiveTab] = useState<'attendance' | 'leaves' | 'salary' | 'tasks' | 'id-card' | 'documents' | 'profile'>('attendance');
+  const [leavePage, setLeavePage] = useState(1);
   const [loading, setLoading] = useState(true);
   const selectTab = (tab: typeof activeTab) => {
     setActiveTab(tab);
@@ -33,11 +42,15 @@ export default function EmployeePortalPage() {
     if (window.location.hash !== `#${tab}`) window.location.hash = tab;
   };
   const [userSession, setUserSession] = useState<any>(null);
+  const [companyInfo, setCompanyInfo] = useState<{ name: string; code: string }>({ name: 'Maa Mahamaya', code: 'MMA-IND' });
+  const [employeeProfile, setEmployeeProfile] = useState<any>(null);
+  const [correctionEvidence, setCorrectionEvidence] = useState('');
 
   // Attendance state
   const [attendanceData, setAttendanceData] = useState<any>(null);
   const [attendanceMonth, setAttendanceMonth] = useState(String(new Date().getMonth() + 1));
   const [attendanceYear, setAttendanceYear] = useState(String(new Date().getFullYear()));
+  const [siteQrToken, setSiteQrToken] = useState('');
   const [punchLoading, setPunchLoading] = useState(false);
   const [correctionModalOpen, setCorrectionModalOpen] = useState(false);
   const [correctionDate, setCorrectionDate] = useState('');
@@ -89,6 +102,8 @@ export default function EmployeePortalPage() {
       leaves: 'leaves',
       salary: 'salary',
       tasks: 'tasks',
+      'id-card': 'id-card',
+      documents: 'documents',
       profile: 'profile',
     };
     const setTabFromHash = (hash: string) => {
@@ -116,6 +131,16 @@ export default function EmployeePortalPage() {
       if (!authRes.ok) return;
       const authData = await authRes.json();
       setUserSession(authData.user);
+      if (authData.companyName || authData.companyCode) {
+        setCompanyInfo({ name: authData.companyName || 'Maa Mahamaya', code: authData.companyCode || 'MMA-IND' });
+      }
+
+      if (authData.user?.employeeId) {
+        const profRes = await fetch(`/api/v1/employees/${encodeURIComponent(authData.user.employeeId)}`);
+        if (profRes.ok) {
+          setEmployeeProfile(await profRes.json());
+        }
+      }
 
       // 2. Fetch Attendance
       const attRes = await fetch(`/api/v1/attendance?month=${attendanceMonth}&year=${attendanceYear}`);
@@ -154,21 +179,61 @@ export default function EmployeePortalPage() {
     }
   }
 
+  const captureLocation = (): Promise<{ latitude: number; longitude: number; accuracyMeters: number } | null> => {
+    return new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        resolve(null);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy,
+          });
+        },
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 6000 },
+      );
+    });
+  };
+
   const handlePunch = async (action: 'clockIn' | 'clockOut') => {
     setPunchLoading(true);
     setFeedback(null);
     try {
+      const gps = await captureLocation();
       const res = await fetch('/api/v1/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({
+          action,
+          latitude: gps?.latitude ?? null,
+          longitude: gps?.longitude ?? null,
+          accuracyMeters: gps?.accuracyMeters ?? null,
+          gpsUnavailable: !gps,
+          ...(action === 'clockIn' && siteQrToken.trim() ? { siteQrToken: siteQrToken.trim() } : {}),
+          clientTimestamp: new Date().toISOString(),
+          attendanceSource: typeof window !== 'undefined' && window.innerWidth < 768 ? 'Mobile' : 'Web',
+        }),
       });
       const data = await res.json();
       if (res.ok) {
-        setFeedback({
-          type: 'success',
-          message: action === 'clockIn' ? 'Punched in successfully. Have a productive shift!' : 'Punched out successfully. Working hours logged.',
-        });
+        if (data.flagged) {
+          setFeedback({
+            type: 'error',
+            message: data.message || 'Check-in flagged for review. Not counted as verified Present until reviewed.',
+          });
+        } else {
+          setFeedback({
+            type: 'success',
+            message:
+              action === 'clockIn'
+                ? data.message || 'Checked in with Location Verified signal.'
+                : 'Checked out successfully. Working hours logged.',
+          });
+        }
         loadPortalData();
       } else {
         setFeedback({ type: 'error', message: data.error || 'Failed to punch.' });
@@ -225,6 +290,7 @@ export default function EmployeePortalPage() {
           requestedClockIn: correctionPunchIn ? `${correctionDate}T${correctionPunchIn}:00` : null,
           requestedClockOut: correctionPunchOut ? `${correctionDate}T${correctionPunchOut}:00` : null,
           reason: correctionReason,
+          supportingEvidence: correctionEvidence || null,
         }),
       });
       const data = await res.json();
@@ -232,6 +298,7 @@ export default function EmployeePortalPage() {
         setFeedback({ type: 'success', message: 'Attendance correction submitted to manager.' });
         setCorrectionModalOpen(false);
         setCorrectionReason('');
+        setCorrectionEvidence('');
         loadPortalData();
       } else {
         setFeedback({ type: 'error', message: data.error || 'Failed to submit correction.' });
@@ -280,14 +347,20 @@ export default function EmployeePortalPage() {
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               Assigned Shift: <span className="text-slate-200">{userSession?.employee?.shift?.name || 'General Shift (08:30 - 17:00)'}</span>
+              {userSession?.employee?.siteLocation && (
+                <> · Site: <span className="text-sky-300">{userSession.employee.siteLocation.name}</span></>
+              )}
+              {userSession?.employee?.joiningDate && (
+                <> · Tenure: <span className="text-emerald-300 font-semibold">{calculateServiceDuration(userSession.employee.joiningDate).shortLabel}</span></>
+              )}
             </p>
           </div>
         </div>
 
         {/* Live Punch Desk */}
-        <div className="bg-slate-900/90 border border-slate-700/80 rounded-xl p-4 flex items-center gap-4 w-full md:w-auto shadow-inner">
+        <div className="bg-slate-900/90 border border-slate-700/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 w-full md:w-auto shadow-inner">
           <div>
-            <span className="text-[10px] uppercase font-mono text-slate-400 block">Today's Punch Status</span>
+            <span className="text-[10px] uppercase font-mono text-slate-400 block">Today&apos;s Punch Status</span>
             <span className="text-sm font-bold text-white flex items-center gap-1.5 mt-0.5">
               {isCompletedToday ? (
                 <>
@@ -304,6 +377,20 @@ export default function EmployeePortalPage() {
                 </>
               )}
             </span>
+            {!isClockedIn && !isCompletedToday && attendanceData?.assignedSite?.qrVerificationMode !== 'DISABLED' && (
+              <input
+                type="text"
+                value={siteQrToken}
+                onChange={(e) => setSiteQrToken(e.target.value)}
+                placeholder={
+                  attendanceData?.assignedSite?.qrVerificationMode === 'REQUIRED'
+                    ? 'Site QR Token (Required)'
+                    : 'Site QR Token (Optional)'
+                }
+                aria-label="Site QR Token"
+                className="mt-2 w-full sm:w-52 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-mono text-slate-200 placeholder:text-slate-500"
+              />
+            )}
           </div>
 
           {!isCompletedToday && (
@@ -398,8 +485,32 @@ export default function EmployeePortalPage() {
         </button>
 
         <button
+          onClick={() => selectTab('id-card')}
+          className={`px-4 py-2.5 rounded-lg transition flex items-center gap-2 shrink-0 ${
+            activeTab === 'id-card'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <QrCode className="w-4 h-4" />
+          <span>Digital ID Card</span>
+        </button>
+
+        <button
+          onClick={() => selectTab('documents')}
+          className={`px-4 py-2.5 rounded-lg transition flex items-center gap-2 shrink-0 ${
+            activeTab === 'documents'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>Documents</span>
+        </button>
+
+        <button
           onClick={() => selectTab('profile')}
-          className={`px-4 py-2.5 rounded-lg transition flex items-center gap-2 ${
+          className={`px-4 py-2.5 rounded-lg transition flex items-center gap-2 shrink-0 ${
             activeTab === 'profile'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
               : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
@@ -510,7 +621,7 @@ export default function EmployeePortalPage() {
                     <th className="py-3 px-4">Clock Out</th>
                     <th className="py-3 px-4">Working Hours</th>
                     <th className="py-3 px-4">Overtime</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Status & Location Signal</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 text-slate-300">
@@ -536,15 +647,27 @@ export default function EmployeePortalPage() {
                         {rec.overtimeHours > 0 ? `+${rec.overtimeHours} hrs` : '0'}
                       </td>
                       <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                            rec.status === 'Present'
-                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                          }`}
-                        >
-                          {rec.status}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                              rec.status === 'Present'
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                                : rec.status === 'Flagged'
+                                ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
+                                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                            }`}
+                          >
+                            {rec.status}
+                          </span>
+                          {rec.verificationStatus && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-200 border border-slate-700">
+                              {rec.verificationStatus}
+                            </span>
+                          )}
+                        </div>
+                        {rec.verificationReason && (
+                          <div className="text-[10px] text-slate-400 mt-1">{rec.verificationReason}</div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -558,7 +681,21 @@ export default function EmployeePortalPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={leavesData?.requests?.length || 0}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
           </div>
+
+          <AttendanceCorrectionPanel
+            corrections={attendanceData?.corrections || []}
+            auditLogs={attendanceData?.auditLogs || []}
+            canApproveCorrections={false}
+            currentEmployeeId={userSession?.employeeId}
+            onRefresh={loadPortalData}
+          />
         </div>
       )}
 
@@ -624,30 +761,81 @@ export default function EmployeePortalPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 text-slate-300">
-                  {leavesData?.requests?.map((req: any) => (
-                    <tr key={req.id} className="hover:bg-slate-800/40">
-                      <td className="py-3 px-4 font-semibold text-white">{req.leaveType?.name}</td>
-                      <td className="py-3 px-4 font-mono text-slate-300">
-                        {new Date(req.startDate).toLocaleDateString()} → {new Date(req.endDate).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-4 font-mono font-bold text-white">{req.totalDays} days</td>
-                      <td className="py-3 px-4 max-w-xs truncate text-slate-400">{req.reason}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                            req.status === 'Approved'
-                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                              : req.status === 'Rejected'
-                              ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                              : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                          }`}
-                        >
-                          {req.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-400 italic">{req.reviewRemarks || 'Pending review'}</td>
-                    </tr>
-                  ))}
+                  {leavesData?.requests?.slice((leavePage - 1) * 10, leavePage * 10).map((req: any) => {
+                    const isPartial = req.status === 'Partially Approved';
+                    const unapprovedDays =
+                      isPartial && req.approvedDays != null
+                        ? Math.max(0, Number((req.totalDays - req.approvedDays).toFixed(2)))
+                        : 0;
+                    return (
+                      <tr key={req.id} className="hover:bg-slate-800/40 align-top">
+                        <td className="py-3 px-4 font-semibold text-white">{req.leaveType?.name}</td>
+                        <td className="py-3 px-4 font-mono text-slate-300">
+                          <div>
+                            {new Date(req.startDate).toLocaleDateString()} → {new Date(req.endDate).toLocaleDateString()}
+                          </div>
+                          {isPartial && req.approvedStartDate && req.approvedEndDate && (
+                            <div className="mt-1 text-[11px] text-amber-300">
+                              Approved: {new Date(req.approvedStartDate).toLocaleDateString()} →{' '}
+                              {new Date(req.approvedEndDate).toLocaleDateString()}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-white">
+                          {isPartial && req.approvedDays != null ? (
+                            <div>
+                              <span className="text-amber-300">{req.approvedDays}</span> / {req.totalDays} days
+                              <div className="text-[10px] font-normal text-slate-400">
+                                {unapprovedDays} d not approved
+                              </div>
+                            </div>
+                          ) : (
+                            <span>{req.totalDays} days</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 max-w-xs text-slate-400">{req.reason}</td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                              req.status === 'Approved'
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                                : req.status === 'Partially Approved'
+                                  ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                                  : req.status === 'Rejected'
+                                    ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                                    : req.status === 'Cancelled' || req.status === 'Withdrawn'
+                                      ? 'bg-slate-700/40 text-slate-400 border border-slate-700'
+                                      : 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-300">
+                          {req.status === 'Pending' ? (
+                            <span className="text-slate-500 italic">Pending review</span>
+                          ) : (
+                            <div className="space-y-1">
+                              {req.decisionReason && (
+                                <div className="font-semibold text-white">
+                                  Reason: <span className="text-amber-300">{req.decisionReason}</span>
+                                </div>
+                              )}
+                              {req.reviewRemarks && (
+                                <div className="text-slate-400 italic">{req.reviewRemarks}</div>
+                              )}
+                              {(req.reviewedByName || req.reviewedAt) && (
+                                <div className="text-[10px] text-slate-500">
+                                  {req.reviewedByName ? `By ${req.reviewedByName}` : ''}
+                                  {req.reviewedAt ? ` • ${new Date(req.reviewedAt).toLocaleDateString()}` : ''}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {(!leavesData?.requests || leavesData.requests.length === 0) && (
                     <tr>
                       <td colSpan={6} className="text-center py-8 text-slate-500">
@@ -658,6 +846,12 @@ export default function EmployeePortalPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={leavesData?.requests?.length || 0}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
           </div>
         </div>
       )}
@@ -833,6 +1027,12 @@ export default function EmployeePortalPage() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              totalItems={leavesData?.requests?.length || 0}
+              pageSize={10}
+              currentPage={leavePage}
+              onPageChange={setLeavePage}
+            />
           </div>
         </div>
       )}
@@ -898,6 +1098,40 @@ export default function EmployeePortalPage() {
         </div>
       )}
 
+      {/* TAB: DIGITAL ID CARD */}
+      {activeTab === 'id-card' && userSession?.employeeId && (
+        <DigitalIdCard
+          employeeId={userSession.employeeId}
+          employeeCode={employeeProfile?.employeeCode || userSession?.employee?.employeeCode || 'MMA-EMP-001'}
+          fullName={employeeProfile?.fullName || userSession?.name || 'Employee'}
+          designation={employeeProfile?.designation || userSession?.employee?.designation?.title || 'Staff'}
+          department={employeeProfile?.department || userSession?.employee?.dept?.name || 'Operations'}
+          employmentType={employeeProfile?.employmentType || userSession?.employee?.employmentType || 'FullTime'}
+          joiningDateFormatted={employeeProfile?.joiningDateFormatted || formatJoiningDate(userSession?.employee?.joiningDate)}
+          experienceLabel={employeeProfile?.serviceDuration?.label || calculateServiceDuration(userSession?.employee?.joiningDate).label}
+          status={employeeProfile?.status || userSession?.employee?.status || 'Active'}
+          siteName={employeeProfile?.siteLocation?.name || userSession?.employee?.siteLocation?.name}
+          photoUrl={employeeProfile?.photoUrl || userSession?.employee?.photoUrl}
+          qrVerificationToken={employeeProfile?.qrVerificationToken || userSession?.employee?.qrVerificationToken || null}
+          companyName={companyInfo.name}
+          companyCode={companyInfo.code}
+          canEditPhoto={true}
+          canRotateToken={false}
+          onUpdated={loadPortalData}
+        />
+      )}
+
+      {/* TAB: DOCUMENTS VAULT */}
+      {activeTab === 'documents' && userSession?.employeeId && (
+        <EmployeeDocumentVault
+          employeeId={userSession.employeeId}
+          canUpload={true}
+          canVerify={false}
+          isSelf={true}
+          onUpdated={loadPortalData}
+        />
+      )}
+
       {/* TAB 5: PROFILE & RECORDS */}
       {activeTab === 'profile' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -908,11 +1142,11 @@ export default function EmployeePortalPage() {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Employee Code:</span>
-                <span className="font-mono font-bold text-white">{userSession?.employee?.employeeCode || 'MMA-EMP-001'}</span>
+                <span className="font-mono font-bold text-white">{employeeProfile?.employeeCode || userSession?.employee?.employeeCode || '—'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Full Name:</span>
-                <span className="text-white font-medium">{userSession?.name}</span>
+                <span className="text-white font-medium">{employeeProfile?.fullName || userSession?.name}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Official Email:</span>
@@ -920,11 +1154,27 @@ export default function EmployeePortalPage() {
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Department:</span>
-                <span className="text-indigo-300">{userSession?.employee?.dept?.name || 'Production'}</span>
+                <span className="text-indigo-300">{employeeProfile?.department || userSession?.employee?.dept?.name || 'Operations'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Designation:</span>
-                <span className="text-white">{userSession?.employee?.designation?.title || 'Staff'}</span>
+                <span className="text-white">{employeeProfile?.designation || userSession?.employee?.designation?.title || 'Staff'}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800">
+                <span className="text-slate-400">Joining Date:</span>
+                <span className="text-white font-medium">{employeeProfile?.joiningDateFormatted || formatJoiningDate(userSession?.employee?.joiningDate)}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800">
+                <span className="text-slate-400">Calculated Service Experience:</span>
+                <span className="text-emerald-400 font-semibold">{employeeProfile?.serviceDuration?.label || calculateServiceDuration(userSession?.employee?.joiningDate).label}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800">
+                <span className="text-slate-400">Reporting Manager:</span>
+                <span className="text-white">{employeeProfile?.reportingManager?.fullName || 'Not assigned'}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-800">
+                <span className="text-slate-400">Assigned Site:</span>
+                <span className="text-sky-300">{employeeProfile?.siteLocation?.name || userSession?.employee?.siteLocation?.name || 'Not assigned'}</span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">Account Role:</span>
@@ -940,23 +1190,31 @@ export default function EmployeePortalPage() {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Bank Name:</span>
-                <span className="text-white font-medium">State Bank of India</span>
+                <span className="text-white font-medium">{employeeProfile?.salaryDetails?.bankName || 'Not configured'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">Bank Account No:</span>
-                <span className="text-white font-mono">••••••••4812</span>
+                <span className="text-white font-mono">
+                  {employeeProfile?.salaryDetails?.bankAccountNumber
+                    ? `••••${String(employeeProfile.salaryDetails.bankAccountNumber).slice(-4)}`
+                    : 'Not configured'}
+                </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">IFSC Code:</span>
-                <span className="text-white font-mono">SBIN0001234</span>
+                <span className="text-white font-mono">{employeeProfile?.salaryDetails?.bankIfsc || 'Not configured'}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-800">
                 <span className="text-slate-400">PAN Card:</span>
-                <span className="text-white font-mono">••••••452K</span>
+                <span className="text-white font-mono">
+                  {employeeProfile?.salaryDetails?.panNumber
+                    ? `••••••${String(employeeProfile.salaryDetails.panNumber).slice(-4)}`
+                    : 'Not configured'}
+                </span>
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-slate-400">PF Universal Account (UAN):</span>
-                <span className="text-emerald-400 font-mono">101239845612</span>
+                <span className="text-emerald-400 font-mono">{employeeProfile?.salaryDetails?.pfNumber || 'Not configured'}</span>
               </div>
             </div>
           </div>
@@ -1097,13 +1355,24 @@ export default function EmployeePortalPage() {
               </div>
 
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Reason for Missing Punch</label>
+                <label className="block text-slate-300 font-semibold mb-1">Reason for Correction</label>
                 <textarea
                   rows={3}
                   required
                   value={correctionReason}
                   onChange={(e) => setCorrectionReason(e.target.value)}
-                  placeholder="e.g. Biometric scanner network issue or plant gate inspection..."
+                  placeholder="e.g. Present at factory gate, GPS signal unavailable..."
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-semibold mb-1">Supporting Evidence (Optional)</label>
+                <input
+                  type="text"
+                  value={correctionEvidence}
+                  onChange={(e) => setCorrectionEvidence(e.target.value)}
+                  placeholder="e.g. Gate entry register #42, supervisor confirmation"
                   className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white"
                 />
               </div>

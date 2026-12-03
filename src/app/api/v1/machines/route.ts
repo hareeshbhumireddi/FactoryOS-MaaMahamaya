@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSession, checkRole } from '@/lib/auth';
+import { getSession } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     const { action } = body;
 
     if (action === 'createMaintenance') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Manager', 'Production'])) {
+      if (!hasPermission(session.role, 'maintenance:manage') && !hasPermission(session.role, 'machines:report_breakdown')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { machineId, description, cost, scheduledAt } = body;
@@ -88,7 +89,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'completeMaintenance') {
-      if (!checkRole(session.role, ['Owner', 'Admin', 'Manager', 'Production'])) {
+      if (!hasPermission(session.role, 'maintenance:manage') && !hasPermission(session.role, 'machines:manage')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       const { logId, machineId, notes } = body;

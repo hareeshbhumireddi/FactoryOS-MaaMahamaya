@@ -64,7 +64,7 @@ export async function GET(req: NextRequest) {
         totalNCRs: ncrs.length,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Failed to fetch QMS data:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -97,64 +97,146 @@ export async function POST(req: NextRequest) {
         notes,
       } = body;
 
-      if (!inspectionType || sampleSize === undefined) {
-        return NextResponse.json({ error: 'Inspection type and sample size are required.' }, { status: 400 });
+      if (!inspectionType || sampleSize === undefined || Number(sampleSize) <= 0) {
+        return NextResponse.json({ error: 'Inspection type and positive sample size are required.' }, { status: 400 });
       }
 
-      const count = await db.qualityInspection.count({ where: { companyId: session.companyId } });
-      const inspectionNumber = `QI-${new Date().getFullYear()}-${String(count + 1).padStart(5, '0')}`;
-      const outcome = (status === 'PASS' || status === 'Passed') ? 'Passed' : 'Failed';
-
-      const inspection = await db.qualityInspection.create({
-        data: {
-          inspectionNumber,
-          inspectionType,
-          materialBatchId: materialBatchId || null,
-          finishedGoodsBatchId: finishedGoodsBatchId || null,
-          sampleSize: Number(sampleSize),
-          rejectedQty: Number(defectsFound || 0),
-          acceptedQty: Number(sampleSize) - Number(defectsFound || 0),
-          outcome,
-          observations: notes || null,
-          inspectorName: session.name || session.email,
-          inspectorId: session.userId,
-          companyId: session.companyId,
-        },
-      });
-
-      // Update linked MaterialBatch status based on inspection
       if (materialBatchId) {
-        if (outcome === 'Passed') {
-          await db.materialBatch.update({
-            where: { id: materialBatchId },
-            data: { status: 'Approved', inspectionStatus: 'Approved' },
-          });
-        } else {
-          await db.materialBatch.update({
-            where: { id: materialBatchId },
-            data: { status: 'Quarantined', inspectionStatus: 'Quarantined' },
-          });
+        const batchCheck = await db.materialBatch.findFirst({
+          where: { id: materialBatchId, companyId: session.companyId },
+        });
+        if (!batchCheck) {
+          return NextResponse.json({ error: 'Material batch not found in tenant.' }, { status: 404 });
         }
       }
 
-      // If inspection failed, auto create NCR
-      let autoNCR = null;
-      if (outcome === 'Failed' || Number(defectsFound) > 0) {
-        const ncrCount = await db.nonConformanceReport.count({ where: { companyId: session.companyId } });
-        const ncrNumber = `NCR-${new Date().getFullYear()}-${String(ncrCount + 1).padStart(4, '0')}`;
-        autoNCR = await db.nonConformanceReport.create({
+      const outcome = (status === 'PASS' || status === 'Passed') ? 'Passed' : 'Failed';
+
+      const { inspection, autoNCR } = await db.$transaction(async (tx) => {
+        const count = await tx.qualityInspection.count({ where: { companyId: session.companyId } });
+        const inspectionNumber = `QI-${new Date().getFullYear()}-${String(count + 1).padStart(5, '0')}`;
+
+        const createdInspection = await tx.qualityInspection.create({
           data: {
-            ncrNumber,
-            inspectionId: inspection.id,
-            title: `Defect identified during ${inspectionType} inspection`,
-            description: notes || `Inspection ${inspectionNumber} reported ${defectsFound} defect(s).`,
-            severity: outcome === 'Failed' ? 'Critical' : 'Major',
-            status: 'Open',
-            assignedTo: session.name || session.email,
+            inspectionNumber,
+            inspectionType,
+            materialBatchId: materialBatchId || null,
+            finishedGoodsBatchId: finishedGoodsBatchId || null,
+            sampleSize: Number(sampleSize),
+            rejectedQty: Number(defectsFound || 0),
+            acceptedQty: Math.max(0, Number(sampleSize) - Number(defectsFound || 0)),
+            outcome,
+            observations: notes || null,
+            inspectorName: session.name || session.email,
+            inspectorId: session.userId,
             companyId: session.companyId,
           },
         });
-      }
+
+        // Release Quarantined MaterialBatch into active Warehouse inventory upon passing QC
+        if (materialBatchId) {
+          const existingBatch = await tx.materialBatch.findFirst({
+            where: { id: materialBatchId, companyId: session.companyId },
+          });
+          if (outcome === 'Passed' && existingBatch) {
+            await tx.materialBatch.update({
+              where: { id: materialBatchId },
+              data: { status: 'Approved', inspectionStatus: 'Approved' },
+            });
+
+            if (existingBatch.status === 'Quarantined' && existingBatch.currentQty > 0) {
+              await tx.rawMaterial.update({
+                where: { id: existingBatch.rawMaterialId },
+                data: { currentStock: { increment: existingBatch.currentQty } },
+              });
+
+              const warehouse = await tx.warehouse.findFirst({
+                where: { companyId: session.companyId, deletedAt: null },
+              });
+              if (warehouse) {
+                const invItem = await tx.inventoryItem.findFirst({
+                  where: {
+                    companyId: session.companyId,
+                    warehouseId: warehouse.id,
+                    rawMaterialId: existingBatch.rawMaterialId,
+                    deletedAt: null,
+                  },
+                });
+                if (invItem) {
+                  await tx.inventoryItem.update({
+                    where: { id: invItem.id },
+                    data: {
+                      quantity: invItem.quantity + existingBatch.currentQty,
+                      batchNumber: existingBatch.batchNumber,
+                    },
+                  });
+                } else {
+                  await tx.inventoryItem.create({
+                    data: {
+                      companyId: session.companyId,
+                      warehouseId: warehouse.id,
+                      rawMaterialId: existingBatch.rawMaterialId,
+                      quantity: existingBatch.currentQty,
+                      batchNumber: existingBatch.batchNumber,
+                    },
+                  });
+                }
+                await tx.stockMovement.create({
+                  data: {
+                    companyId: session.companyId,
+                    destWarehouseId: warehouse.id,
+                    rawMaterialId: existingBatch.rawMaterialId,
+                    quantity: existingBatch.currentQty,
+                    type: 'Receive',
+                    reference: `${inspectionNumber} / ${existingBatch.batchNumber}`,
+                    notes: 'QC-approved raw material batch released to warehouse stock',
+                  },
+                });
+              }
+            }
+          } else if (existingBatch) {
+            await tx.materialBatch.update({
+              where: { id: materialBatchId },
+              data: { status: 'Quarantined', inspectionStatus: 'Quarantined' },
+            });
+          }
+        }
+
+        let createdNCR = null;
+        if (outcome === 'Failed' || Number(defectsFound) > 0) {
+          const ncrCount = await tx.nonConformanceReport.count({ where: { companyId: session.companyId } });
+          const ncrNumber = `NCR-${new Date().getFullYear()}-${String(ncrCount + 1).padStart(4, '0')}`;
+          createdNCR = await tx.nonConformanceReport.create({
+            data: {
+              ncrNumber,
+              inspectionId: createdInspection.id,
+              title: `Defect identified during ${inspectionType} inspection`,
+              description: notes || `Inspection ${inspectionNumber} reported ${defectsFound} defect(s).`,
+              severity: outcome === 'Failed' ? 'Critical' : 'Major',
+              status: 'Open',
+              assignedTo: session.name || session.email,
+              companyId: session.companyId,
+            },
+          });
+
+          const alertCount = await tx.operationalAlert.count({ where: { companyId: session.companyId } });
+          await tx.operationalAlert.create({
+            data: {
+              companyId: session.companyId,
+              alertNumber: `ALT-QC-${String(alertCount + 1).padStart(5, '0')}`,
+              category: 'QUALITY_FAIL',
+              severity: outcome === 'Failed' ? 'CRITICAL' : 'HIGH',
+              title: `Quality Inspection Alert: ${inspectionNumber}`,
+              description: createdNCR.description,
+              entityType: 'QualityInspection',
+              entityId: createdInspection.id,
+              assignedRole: 'Department Manager',
+            },
+          });
+        }
+
+        return { inspection: createdInspection, autoNCR: createdNCR };
+      });
 
       return NextResponse.json({ success: true, inspection, autoNCR });
     }
@@ -210,8 +292,9 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Quality Action Error:', error);
-    return NextResponse.json({ error: error.message || 'Operation failed' }, { status: 500 });
+    const msg = error instanceof Error ? error.message : 'Operation failed';
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
