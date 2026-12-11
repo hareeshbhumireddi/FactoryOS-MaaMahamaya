@@ -70,7 +70,10 @@ export type Permission =
   | 'contacts:view'
   | 'contacts:manage'
   | 'reports:view'
-  | 'reports:export';
+  | 'reports:export'
+  | 'documents:upload'
+  | 'documents:verify'
+  | 'documents:approve';
 
 const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   'Super Admin': [
@@ -104,6 +107,9 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'contacts:manage',
     'reports:view',
     'reports:export',
+    'documents:upload',
+    'documents:verify',
+    'documents:approve',
   ],
   'Company Admin': [
     'company:manage',
@@ -139,6 +145,9 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'contacts:manage',
     'reports:view',
     'reports:export',
+    'documents:upload',
+    'documents:verify',
+    'documents:approve',
   ],
   'Owner': [
     'company:manage',
@@ -198,6 +207,8 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'reports:export',
   ],
   'Department Manager': [
+    'documents:upload',
+    'documents:verify',
     'employees:view_all',
     'employees:view_own',
     'payroll:view_own',
@@ -221,6 +232,7 @@ const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'reports:view',
   ],
   'Supervisor': [
+    'documents:upload',
     'employees:view_own',
     'payroll:view_own',
     'attendance:view_department',
