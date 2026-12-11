@@ -55,6 +55,28 @@ interface AttendanceCorrectionPanelProps {
   onRefresh: () => void;
 }
 
+function formatAuditPayload(raw: string): string {
+  try {
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== 'object') return raw;
+    const parts: string[] = [];
+    if (obj.latitude != null && obj.longitude != null) {
+      parts.push(`GPS: ${Number(obj.latitude).toFixed(4)}, ${Number(obj.longitude).toFixed(4)}`);
+    } else if ('latitude' in obj) {
+      parts.push('GPS: Not captured');
+    }
+    if (obj.accuracyMeters != null) parts.push(`Accuracy: ${obj.accuracyMeters}m`);
+    if (obj.distanceMeters != null) parts.push(`Distance: ${obj.distanceMeters}m`);
+    if (obj.status) parts.push(`Status: ${obj.status}`);
+    if (obj.clockIn) parts.push(`Clock In: ${new Date(obj.clockIn).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`);
+    if (obj.clockOut) parts.push(`Clock Out: ${new Date(obj.clockOut).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`);
+    if (obj.clientTimestamp) parts.push(`Time: ${new Date(obj.clientTimestamp).toLocaleTimeString('en-IN')}`);
+    return parts.length > 0 ? parts.join(' · ') : raw;
+  } catch {
+    return raw;
+  }
+}
+
 export function AttendanceCorrectionPanel({
   corrections,
   auditLogs,
@@ -272,13 +294,13 @@ export function AttendanceCorrectionPanel({
                 {(log.originalValues || log.newValues) && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 font-mono text-[10px]">
                     {log.originalValues && (
-                      <div className="rounded bg-slate-950 border border-slate-800 p-2 text-slate-400 break-all">
-                        Before: {log.originalValues}
+                      <div className="rounded bg-slate-950 border border-slate-800 p-2 text-slate-400">
+                        Before: {formatAuditPayload(log.originalValues)}
                       </div>
                     )}
                     {log.newValues && (
-                      <div className="rounded bg-slate-950 border border-slate-800 p-2 text-emerald-300/90 break-all">
-                        After: {log.newValues}
+                      <div className="rounded bg-slate-950 border border-slate-800 p-2 text-emerald-300/90">
+                        After: {formatAuditPayload(log.newValues)}
                       </div>
                     )}
                   </div>

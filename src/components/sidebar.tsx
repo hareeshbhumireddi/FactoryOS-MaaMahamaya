@@ -159,11 +159,13 @@ export default function Sidebar() {
       { name: 'HRMS & Recruitment', href: '/app/hrms', icon: UserCheck },
       { name: 'My Attendance & Leave', href: '/app/portal', icon: Clock },
       { name: 'Employee Directory', href: '/app/employees', icon: Users },
+      { name: 'Employee Lifecycle', href: '/app/hrms/lifecycle', icon: UserCheck },
       { name: 'Finance & Invoices', href: '/app/finance', icon: Receipt },
       { name: 'Sales & Purchases', href: '/app/orders', icon: ShoppingCart },
       { name: 'Manager Desk', href: '/app/manager', icon: Briefcase },
       { name: 'Supervisor Desk', href: '/app/supervisor', icon: Layers },
       { name: 'Document OCR AI', href: '/app/documents', icon: Scan },
+      { name: 'Complaints & Grievance', href: '/app/complaints', icon: ShieldAlert },
       { name: 'Reports & Analytics', href: '/app/reports', icon: BarChart3 },
       { name: 'Settings', href: '/app/settings', icon: Settings },
     ];

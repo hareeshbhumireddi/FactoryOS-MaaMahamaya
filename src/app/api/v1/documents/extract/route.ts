@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
+import { extractDocumentWithGyantrai, isGyantraiConfigured } from '@/lib/gyantrai-client';
 
 const EXTRACTION_PROMPT = `You are an expert OCR engine for manufacturing ERP systems. Analyze this supplier invoice document and extract ALL data into a strict JSON format.
 
@@ -77,13 +79,101 @@ export async function POST(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (!hasPermission(session.role, 'documents:upload')) {
+      return NextResponse.json(
+        { error: 'Forbidden: your role does not have document OCR upload permission.' },
+        { status: 403 }
+      );
+    }
 
-    const { companyId } = session;
+    const { companyId, userId } = session;
     const body = await req.json();
-    const { fileBase64, mimeType, fileName } = body;
+    const {
+      fileBase64,
+      mimeType,
+      fileName = 'document.pdf',
+      documentType = 'supplier_invoice',
+      sourceIdentifier = 'factoryos_default',
+      useGyantrai = true,
+    } = body;
 
     if (!fileBase64 || !mimeType) {
-      return NextResponse.json({ error: 'File data is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Missing fileBase64 or mimeType' }, { status: 400 });
+    }
+
+    const allowedMimeTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowedMimeTypes.includes(String(mimeType).toLowerCase())) {
+      return NextResponse.json(
+        { error: `Unsupported file type: ${mimeType}. Allowed: PDF, PNG, JPG, WEBP.` },
+        { status: 400 }
+      );
+    }
+
+    const cleanBase64 = String(fileBase64).replace(/^data:[^;]+;base64,/, '');
+    const fileBuffer = Buffer.from(cleanBase64, 'base64');
+    if (fileBuffer.length > 15 * 1024 * 1024) {
+      return NextResponse.json({ error: 'File exceeds 15 MB limit.' }, { status: 400 });
+    }
+
+    // Attempt GyantrAI extraction when configured and PDF is uploaded
+    let gyantraiMeta: Record<string, unknown> | null = null;
+    if (useGyantrai && isGyantraiConfigured() && mimeType === 'application/pdf') {
+      const gyantraiResult = await extractDocumentWithGyantrai({
+        fileBuffer,
+        fileName: String(fileName),
+        mimeType: String(mimeType),
+        documentType: String(documentType),
+        sourceIdentifier: String(sourceIdentifier),
+      });
+
+      await db.auditLog.create({
+        data: {
+          companyId,
+          userId,
+          action: 'DOCUMENT_OCR_GYANTRAI',
+          entity: 'PurchaseInvoice',
+          details: JSON.stringify({
+            fileName,
+            documentType,
+            sourceIdentifier,
+            status: gyantraiResult.status,
+            confidence: gyantraiResult.confidence,
+            extractionMethod: gyantraiResult.extraction_method,
+          }),
+        },
+      });
+
+      if (gyantraiResult.status === 'extracted' && gyantraiResult.extracted_data) {
+        return NextResponse.json({
+          source: 'gyantrai',
+          status: 'extracted',
+          requiresVerification: true,
+          extractedData: gyantraiResult.extracted_data,
+          confidence: gyantraiResult.confidence,
+          extractionMethod: gyantraiResult.extraction_method,
+          templateId: gyantraiResult.template_id,
+          parserJobId: gyantraiResult.parser_job_id,
+        });
+      }
+
+      if (gyantraiResult.status === 'no_template') {
+        return NextResponse.json({
+          source: 'gyantrai',
+          status: 'no_template',
+          requiresVerification: true,
+          extractedData: null,
+          confidence: null,
+          extractionMethod: gyantraiResult.extraction_method,
+          error:
+            gyantraiResult.error_message ||
+            'No GyantrAI extraction template found for this document type and source. Ask an administrator to generate a template in GyantrAI or enter fields manually.',
+        });
+      }
+
+      gyantraiMeta = {
+        gyantraiStatus: gyantraiResult.status,
+        gyantraiError: gyantraiResult.error_message,
+      };
     }
 
     const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
