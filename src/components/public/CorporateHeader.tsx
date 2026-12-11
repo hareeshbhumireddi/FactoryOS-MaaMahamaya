@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Menu, X, ArrowRight, ShieldCheck, Factory } from 'lucide-react';
 
 interface CorporateHeaderProps {
-  activePath?: '/' | '/careers';
+  activePath?: '/' | '/careers' | '/complaints';
 }
 
 const NAV_LINKS = [
@@ -14,8 +14,8 @@ const NAV_LINKS = [
   { label: 'Manufacturing', href: '/#manufacturing' },
   { label: 'Products', href: '/#products' },
   { label: 'Quality', href: '/#quality' },
-  { label: 'Sustainability', href: '/#sustainability' },
   { label: 'Careers', href: '/careers' },
+  { label: 'Complaint', href: '/complaints' },
   { label: 'Contact Us', href: '/#contact' },
 ];
 
@@ -24,8 +24,8 @@ export function CorporateHeader({ activePath = '/' }: CorporateHeaderProps) {
   const [activeHref, setActiveHref] = useState<string>(activePath);
 
   useEffect(() => {
-    if (activePath === '/careers') {
-      setActiveHref('/careers');
+    if (activePath === '/careers' || activePath === '/complaints') {
+      setActiveHref(activePath);
       return;
     }
     const syncHash = () => {

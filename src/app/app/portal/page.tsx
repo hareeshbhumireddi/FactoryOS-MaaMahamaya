@@ -886,7 +886,7 @@ export default function EmployeePortalPage() {
                       </p>
                     </div>
 
-                    <div className="text-right">
+                    <div className="flex flex-col items-end gap-2 text-right">
                       <span className="text-[10px] uppercase font-mono text-slate-400 block">Net Payable Salary</span>
                       <span className="text-3xl font-extrabold text-emerald-400 font-mono">
                         ₹{latest.netSalary?.toLocaleString()}

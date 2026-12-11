@@ -93,7 +93,7 @@ export default function PublicHomePage() {
   useEffect(() => {
     const timer = setInterval(() => {
       setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
-    }, 4500);
+    }, 3000);
     return () => clearInterval(timer);
   }, []);
   const [enquiry, setEnquiry] = useState({
@@ -168,8 +168,8 @@ export default function PublicHomePage() {
                 alt={slide.alt}
                 fill
                 priority={idx === 0}
-                className={`object-cover transition-opacity duration-1000 ${
-                  idx === heroSlideIdx ? 'opacity-35' : 'opacity-0'
+                className={`object-cover transition-all duration-[3000ms] ease-in-out ${
+                  idx === heroSlideIdx ? 'opacity-35 scale-105' : 'opacity-0 scale-100'
                 }`}
               />
             ))}
@@ -177,7 +177,7 @@ export default function PublicHomePage() {
           </div>
 
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28 grid lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-6 space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-600/20 border border-red-500/40 text-red-300 text-xs font-bold tracking-wider uppercase">
                 <Factory className="h-3.5 w-3.5" />
                 Maa Mahamaya Industries Limited · Mangal TMT
@@ -212,14 +212,14 @@ export default function PublicHomePage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 grid grid-cols-2 gap-3">
+            <div className="lg:col-span-6 grid grid-cols-2 gap-3">
               <div className="relative h-44 sm:h-52 rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl">
                 <Image src="/images/maa-mahamaya/hot-steel-processing.png" alt="Hot steel rolling and processing" fill className="object-cover" />
               </div>
-              <div className="relative h-44 sm:h-52 rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl mt-4">
+              <div className="relative h-44 sm:h-52 rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl">
                 <Image src="/images/maa-mahamaya/steel-product-bundle.png" alt="Mangal TMT steel bar bundles" fill className="object-cover" />
               </div>
-              <div className="col-span-2 relative h-36 rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl">
+              <div className="col-span-2 relative h-48 sm:h-56 rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl">
                 <Image src="/images/maa-mahamaya/plant-aerial-rolling-mill.png" alt="Integrated rolling mill complex" fill className="object-cover" />
               </div>
             </div>
@@ -384,7 +384,15 @@ export default function PublicHomePage() {
 
         {/* G. QUALITY & H. SUSTAINABILITY */}
         <section id="quality" className="py-16 bg-zinc-50 border-y border-zinc-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-2 gap-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+            <div className="max-w-3xl space-y-3">
+              <div className="text-xs font-bold uppercase tracking-widest text-red-600">Quality &amp; Sustainability</div>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-zinc-900">
+                Precision Testing &amp; Responsible Manufacturing
+              </h2>
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-8">
             <div className="bg-white rounded-2xl p-8 border border-zinc-200 space-y-4">
               <div className="inline-flex p-2.5 rounded-xl bg-red-50 text-red-600">
                 <ShieldCheck className="h-6 w-6" />
@@ -419,11 +427,19 @@ export default function PublicHomePage() {
               </ul>
             </div>
           </div>
+          </div>
         </section>
 
         {/* J. WHY CHOOSE MANGAL TMT & K. APPLICATIONS */}
         <section className="py-16 bg-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="max-w-3xl space-y-3">
+              <div className="text-xs font-bold uppercase tracking-widest text-red-600">Why Choose Mangal TMT</div>
+              <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-zinc-900">
+                Built for Strength, Consistency &amp; Trust
+              </h2>
+            </div>
+
             <div className="grid md:grid-cols-4 gap-5">
               {[
                 { icon: Factory, title: 'Integrated Manufacturing', desc: 'In-house DRI, melting, casting, and rolling under one roof.' },
